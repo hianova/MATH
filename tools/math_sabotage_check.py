@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""
+MATH v0.1.0 — Layer-1 24-Mutant Single-Fault Ring-0 Sabotage Suite
+====================================================================
+Injects 24 surgical single-fault defects across 8 functional categories into
+`src/math_ring0.c` via `FLOW/sdk/tools/flow_sabotage_runner.py` and asserts
+that every single mutant (24/24) is caught by `./build/math selftest` (`T1..T14`).
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+from typing import List
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+FLOW_DIR = Path(os.environ.get("FLOW_DIR", str(REPO_ROOT.parent / "FLOW"))).resolve()
+FLOW_TOOLS = FLOW_DIR / "sdk" / "tools"
+if str(FLOW_TOOLS) not in sys.path:
+    sys.path.insert(0, str(FLOW_TOOLS))
+
+from flow_sabotage_runner import FlowMutant, run_sabotage_suite  # type: ignore  # noqa: E402
+
+
+MUTANTS: List[FlowMutant] = [
+    # 1. arith_div (3)
+    FlowMutant(
+        "M01_div_quot_flip",
+        "arith_div",
+        "q |= (UINT64_C(1) << (uint32_t)bit);",
+        "q |= (UINT64_C(1) << ((uint32_t)bit & 15U));",
+    ),
+    FlowMutant(
+        "M02_sdiv_neg_sign",
+        "arith_div",
+        "int neg = ((a < 0) != (b < 0)) ? 1 : 0;\n    if (neg != 0) {\n        return -(int64_t)uq;",
+        "return (int64_t)uq; /* sabotaged */ if (0) {",
+    ),
+    FlowMutant(
+        "M03_xgcd_sign_flip",
+        "arith_div",
+        "if (old_r < 0) {\n        old_r = -old_r;",
+        "if (old_r > 0) {\n        old_r = -old_r;",
+    ),
+    # 2. bareiss_det (3)
+    FlowMutant(
+        "M04_bareiss_prev_div",
+        "bareiss_det",
+        "a[i][j] = math_sdiv_i128(num, prev_piv);",
+        "a[i][j] = math_sdiv_i128(num, prev_piv + 1);",
+    ),
+    FlowMutant(
+        "M05_bareiss_swap_sign",
+        "bareiss_det",
+        "sign = -sign;\n        }\n        math_i128 piv = a[k][k];",
+        "/* sign = -sign; */\n        }\n        math_i128 piv = a[k][k];",
+    ),
+    FlowMutant(
+        "M06_bareiss_final_sign",
+        "bareiss_det",
+        "math_i128 det = (sign < 0) ? -a[nu - 1U][nu - 1U] : a[nu - 1U][nu - 1U];",
+        "math_i128 det = a[nu - 1U][nu - 1U];",
+    ),
+    # 3. snf_torsion (3)
+    FlowMutant(
+        "M07_snf_inv_factor_bias",
+        "snf_torsion",
+        "out->inv_factors[k] = (int64_t)w[k][k];",
+        "out->inv_factors[k] = (int64_t)w[k][k] + 1;",
+    ),
+    FlowMutant(
+        "M08_snf_bad_entry_add",
+        "snf_torsion",
+        "w[k][j] += w[bad_i][j];\n                }\n                progress = 1;",
+        "w[k][j] = w[bad_i][j];\n                }\n                progress = 1;",
+    ),
+    FlowMutant(
+        "M09_snf_torsion_gt1",
+        "snf_torsion",
+        "if (out->inv_factors[k] > 1) {\n            out->torsion[out->torsion_count++] = (uint64_t)out->inv_factors[k];",
+        "if (out->inv_factors[k] > 999999) {\n            out->torsion[out->torsion_count++] = (uint64_t)out->inv_factors[k];",
+    ),
+    # 4. homology_chain (3)
+    FlowMutant(
+        "M10_hom_chain_sq",
+        "homology_chain",
+        "if (check_chain_pair_zero(dk, dk1, cx->f_cnt[k - 1U], cx->f_cnt[k], cx->f_cnt[k + 1U]) ==\n            0U) {\n            out->chain_sq_ok = 0U;",
+        "if (check_chain_pair_zero(dk, dk1, cx->f_cnt[k - 1U], cx->f_cnt[k], cx->f_cnt[k + 1U]) !=\n            0U) {\n            out->chain_sq_ok = 0U;",
+    ),
+    FlowMutant(
+        "M11_hom_betti_rank",
+        "homology_chain",
+        "int32_t bk = (int32_t)cx->f_cnt[d] - (int32_t)ranks[d] - (int32_t)ranks[d + 1U];",
+        "int32_t bk = (int32_t)cx->f_cnt[d] - (int32_t)ranks[d];",
+    ),
+    FlowMutant(
+        "M12_hom_euler_sign",
+        "homology_chain",
+        "ef -= (int32_t)cx->f_cnt[d];\n            eb -= bk;",
+        "ef += (int32_t)cx->f_cnt[d];\n            eb += bk;",
+    ),
+    # 5. lattice_congruence (3)
+    FlowMutant(
+        "M13_lat_parity_diag",
+        "lattice_congruence",
+        "if ((math_abs_i64_u64(diag) & UINT64_C(1)) != 0U) {\n            out->is_even = 0U;",
+        "if ((math_abs_i64_u64(diag) & UINT64_C(2)) != 0U) {\n            out->is_even = 0U;",
+    ),
+    FlowMutant(
+        "M14_lat_diag_pivot_sign",
+        "lattice_congruence",
+        "if (pval.n > 0) {\n                out->b_plus++;\n            } else {\n                out->b_minus++;",
+        "if (pval.n < 0) {\n                out->b_plus++;\n            } else {\n                out->b_minus++;",
+    ),
+    FlowMutant(
+        "M15_lat_hyperbolic_split",
+        "lattice_congruence",
+        "math_frac_t cval = f[k][k + 1U];\n        out->b_plus++;\n        out->b_minus++;",
+        "math_frac_t cval = f[k][k + 1U];\n        out->b_plus += 2U;",
+    ),
+    # 6. obstruction_gates (3)
+    FlowMutant(
+        "M16_obs_rokhlin_mod16",
+        "obstruction_gates",
+        "uint64_t sig_mod16 = abs_sig & UINT64_C(15);\n        if (sig_mod16 != UINT64_C(0)) {\n            obs |= MATH_OBS_ROKHLIN_FAIL;",
+        "uint64_t sig_mod16 = abs_sig & UINT64_C(7);\n        if (sig_mod16 != UINT64_C(0)) {\n            obs |= MATH_OBS_ROKHLIN_FAIL;",
+    ),
+    FlowMutant(
+        "M17_obs_donaldson_def",
+        "obstruction_gates",
+        "if (out->is_definite != 0U && n > 0U) {\n            obs |= MATH_OBS_DONALDSON_FAIL;",
+        "if (out->is_definite == 0U && n > 0U) {\n            obs |= MATH_OBS_DONALDSON_FAIL;",
+    ),
+    FlowMutant(
+        "M18_obs_eleven_eighths",
+        "obstruction_gates",
+        "if (((uint64_t)n << 3U) < UINT64_C(11) * abs_sig) {\n            obs |= MATH_OBS_ELEVEN_8_FAIL;",
+        "if (((uint64_t)n << 3U) <= UINT64_C(11) * abs_sig) {\n            obs |= MATH_OBS_ELEVEN_8_FAIL;",
+    ),
+    # 7. surgery_surface (3)
+    FlowMutant(
+        "M19_surf_orient_chi",
+        "surgery_surface",
+        "if (chi > 2 || ((math_abs_i64_u64((int64_t)chi) & UINT64_C(1)) != 0U)) {\n            out->valid = 0U;",
+        "if (chi > 2) {\n            out->valid = 0U;",
+    ),
+    FlowMutant(
+        "M20_surg_lgroup_mod4",
+        "surgery_surface",
+        "uint32_t mod4 = dim & UINT32_C(3);\n    if (mod4 == 0U) {",
+        "uint32_t mod4 = dim & UINT32_C(1);\n    if (mod4 == 0U) {",
+    ),
+    FlowMutant(
+        "M21_surg_theta7",
+        "surgery_surface",
+        "{1U, 1U, 1U, 1U, 0U, 1U, 1U, 28U, 2U, 8U, 6U, 992U}",
+        "{1U, 1U, 1U, 1U, 0U, 1U, 1U, 1U, 2U, 8U, 6U, 992U}",
+    ),
+    # 8. simplicial_arena (3)
+    FlowMutant(
+        "M22_simp_boundary_sign",
+        "simplicial_arena",
+        "((omit & 1U) == 0U) ? 1 : -1;",
+        "1;",
+    ),
+    FlowMutant(
+        "M23_arena_fnv_prime",
+        "simplicial_arena",
+        "h *= UINT64_C(1099511628211);",
+        "h *= UINT64_C(1);",
+    ),
+    FlowMutant(
+        "M24_arena_exotic_slot",
+        "simplicial_arena",
+        "map->surgery_meta[slot_idx].exotic_spheres = r->exotic_spheres;",
+        "map->surgery_meta[slot_idx].exotic_spheres = 0U;",
+    ),
+]
+
+
+def main() -> int:
+    return run_sabotage_suite(
+        ring0_path=REPO_ROOT / "src" / "math_ring0.c",
+        cli_path=REPO_ROOT / "src" / "math_cli.c",
+        schema_hdr=REPO_ROOT / "build" / "math_schema_abi.h",
+        mutants=MUTANTS,
+        repo_root=REPO_ROOT,
+        prefix="math_mut_",
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
