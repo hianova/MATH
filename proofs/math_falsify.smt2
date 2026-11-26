@@ -1,4 +1,4 @@
-; MATH v0.1.0 — Pure QF_LIA 4D Smooth Obstruction & 5-Stage Euler-Poincaré Invariants
+; MATH v1.0.0 — Pure QF_LIA 4D Smooth Obstruction, Euler-Poincaré, ADE Star & Kostant-Coxeter Invariants
 (set-logic QF_LIA)
 
 (declare-const rank Int) (declare-const abs_sig Int) (declare-const k Int)
@@ -44,5 +44,28 @@
 (assert (= rank 8))
 (assert (= abs_sig 8))
 (assert (< (* 8 rank) (* 11 abs_sig)))
+(check-sat)
+(pop)
+
+; CHECK 5: Dynkin ADE affine walls (3,3,3), (2,4,4), (2,3,6) cannot satisfy positive-definite 1/p+1/q+1/r > 1 (expect UNSAT)
+(declare-const p Int) (declare-const q Int) (declare-const r Int)
+(push)
+(assert (or
+  (and (= p 3) (= q 3) (>= r 3))
+  (and (= p 2) (= q 4) (>= r 4))
+  (and (= p 2) (= q 3) (>= r 6))))
+(assert (or
+  (and (= p 3) (= q 3) (> (+ (* 3 r) (* 3 r) 9) (* 9 r)))
+  (and (= p 2) (= q 4) (> (+ (* 4 r) (* 2 r) 8) (* 8 r)))
+  (and (= p 2) (= q 3) (> (+ (* 3 r) (* 2 r) 6) (* 6 r)))))
+(check-sat)
+(pop)
+
+; CHECK 6: E_8 Kostant-Coxeter dimension identity rank=8, cox=30 => dim(E_8) = 8 + 30*8 == 248 (expect UNSAT for inequality)
+(declare-const dim_e8 Int)
+(push)
+(assert (= rank 8))
+(assert (= dim_e8 248))
+(assert (not (= dim_e8 (+ rank (* 30 rank)))))
 (check-sat)
 (pop)

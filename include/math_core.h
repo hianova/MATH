@@ -18,6 +18,7 @@ extern "C" {
 #define MATH_MAX_SNF_N             32U
 #define MATH_MAX_CX_F              32U
 #define MATH_CX_DIMS               5U
+#define MATH_MAX_PERM_N            10U
 
 #define MATH_OBS_ROKHLIN_FAIL      (1U << 0U)
 #define MATH_OBS_DONALDSON_FAIL    (1U << 1U)
@@ -47,6 +48,41 @@ extern "C" {
 #define MATH_CX_S3                 UINT32_C(4)
 #define MATH_CX_S4                 UINT32_C(5)
 #define MATH_CX_COUNT              UINT32_C(6)
+
+#define MATH_KNOT_UNKNOT           UINT32_C(0)
+#define MATH_KNOT_TREFOIL          UINT32_C(1)
+#define MATH_KNOT_FIGURE8          UINT32_C(2)
+#define MATH_KNOT_TWIST52          UINT32_C(3)
+#define MATH_KNOT_COUNT            UINT32_C(4)
+
+#define MATH_LIE_A1                UINT32_C(0)
+#define MATH_LIE_A2                UINT32_C(1)
+#define MATH_LIE_A3                UINT32_C(2)
+#define MATH_LIE_A4                UINT32_C(3)
+#define MATH_LIE_A5                UINT32_C(4)
+#define MATH_LIE_A6                UINT32_C(5)
+#define MATH_LIE_A7                UINT32_C(6)
+#define MATH_LIE_A8                UINT32_C(7)
+#define MATH_LIE_B2                UINT32_C(8)
+#define MATH_LIE_B3                UINT32_C(9)
+#define MATH_LIE_B4                UINT32_C(10)
+#define MATH_LIE_C3                UINT32_C(11)
+#define MATH_LIE_D4                UINT32_C(12)
+#define MATH_LIE_D5                UINT32_C(13)
+#define MATH_LIE_D6                UINT32_C(14)
+#define MATH_LIE_E6                UINT32_C(15)
+#define MATH_LIE_E7                UINT32_C(16)
+#define MATH_LIE_E8                UINT32_C(17)
+#define MATH_LIE_F4                UINT32_C(18)
+#define MATH_LIE_G2                UINT32_C(19)
+#define MATH_LIE_COUNT             UINT32_C(20)
+
+#define MATH_PERM_J4               UINT32_C(0)
+#define MATH_PERM_J5               UINT32_C(1)
+#define MATH_PERM_J6               UINT32_C(2)
+#define MATH_PERM_E8               UINT32_C(3)
+#define MATH_PERM_ID4              UINT32_C(4)
+#define MATH_PERM_COUNT            UINT32_C(5)
 
 typedef struct {
     uint32_t rows;
@@ -112,6 +148,38 @@ typedef struct {
     uint32_t pad;
 } math_surgery_res_t;
 
+typedef struct {
+    int64_t alex_c2;
+    int64_t alex_c1;
+    int64_t alex_c0;
+    int64_t alex_at_1;
+    int64_t alex_at_neg1;
+    int64_t knot_det_signed;
+    int32_t signature;
+    uint32_t is_chiral_witness;
+    uint32_t skew_unit_ok;
+    uint32_t thurston_geometries;
+} math_knot_res_t;
+
+typedef struct {
+    uint32_t lie_id;
+    uint32_t rank;
+    uint32_t coxeter;
+    uint32_t root_count;
+    uint32_t lie_dim;
+    uint32_t is_simply_laced;
+    uint32_t is_unimodular;
+    uint32_t kostant_ok;
+    int64_t cartan_det;
+} math_lie_res_t;
+
+typedef struct {
+    uint32_t n;
+    uint32_t split_witness;
+    int64_t perm_val;
+    int64_t det_val;
+} math_perm_det_res_t;
+
 uint64_t math_udivmod_u64(uint64_t num, uint64_t den, uint64_t *rem_out);
 int64_t math_sdiv_i64(int64_t a, int64_t b);
 uint64_t math_gcd_u64(uint64_t a, uint64_t b);
@@ -127,11 +195,24 @@ int math_classify_manifold_dim(uint32_t dim, uint32_t pi1_trivial, math_surgery_
 int math_preset_lattice(uint32_t preset_id, int64_t *mat_out, uint32_t *n_out);
 int math_preset_complex(uint32_t preset_id, math_complex_t *cx_out);
 
+int math_preset_knot(uint32_t preset_id, int64_t seifert_out[4]);
+int math_classify_knot_seifert(const int64_t seifert[4], math_knot_res_t *out);
+int math_preset_lie_cartan(uint32_t lie_id, int64_t *mat_out, uint32_t *rank_out,
+                           uint32_t *coxeter_out, uint32_t *dim_out, uint32_t *simply_laced_out);
+int math_classify_lie(uint32_t lie_id, math_lie_res_t *out);
+int math_ryser_perm_i64(const int64_t *mat, uint32_t n, int64_t *perm_out);
+int math_preset_perm_mat(uint32_t preset_id, int64_t *mat_out, uint32_t *n_out);
+int math_compare_perm_det(const int64_t *mat, uint32_t n, math_perm_det_res_t *out);
+uint64_t math_tensor_price_cut_lb(uint64_t bits, uint64_t min_dist);
+
 uint64_t math_fnv1a_u64(const void *data, size_t len);
 void math_arena_record_lattice(MathArenaMap *map, uint32_t slot_idx, const math_lattice_res_t *r);
 void math_arena_record_homology(MathArenaMap *map, uint32_t slot_idx, const math_homology_res_t *r);
 void math_arena_record_surgery(MathArenaMap *map, uint32_t slot_idx, const math_surgery_res_t *r,
                                uint64_t mdl_inv_bits, uint64_t mdl_tri_bits);
+void math_arena_record_atlas(MathArenaMap *map, uint32_t slot_idx, const math_knot_res_t *kr,
+                             const math_lie_res_t *lr, const math_perm_det_res_t *pr,
+                             uint32_t quadrant);
 
 #ifdef __cplusplus
 }

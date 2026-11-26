@@ -1,6 +1,6 @@
 /-
-  MATH v0.1.0 — Pure Topological & Algebraic Invariant ABI Schema Compiler
-  =========================================================================
+  MATH v1.0.0 — Pure Topological, Lie & Complexity Classification ABI Schema Compiler
+  ===================================================================================
   Consumes domain-free `../FLOW/{core,sdk}` (`Flow.Schema`) to configure the 256-slot
   `16,384B` `mathArenaSchema` and emit zero-`memcpy` `build/math_schema_abi.h`.
   ZERO local definitions of theorems, lemmas, or axioms.
@@ -65,6 +65,22 @@ def surgeryMetaLayout : CellLayout64 :=
     , ("pad2", .u64, 1)
     ]
 
+def atlasMetaLayout : CellLayout64 :=
+  CellLayout64.packed64 "atlas_meta" "MathAtlasMeta64" "atlas_meta"
+    [ ("knot_det", .i64, 1)
+    , ("perm_val", .i64, 1)
+    , ("det_val", .i64, 1)
+    , ("knot_sig", .i32, 1)
+    , ("knot_chiral", .u32, 1)
+    , ("lie_dim", .u32, 1)
+    , ("lie_roots", .u32, 1)
+    , ("lie_cartan_det", .u32, 1)
+    , ("strassen_gap", .u32, 1)
+    , ("quadrant", .u32, 1)
+    , ("pad0", .u32, 1)
+    , ("pad1", .u64, 1)
+    ]
+
 def mathArenaSchema : ArenaSpec where
   cPrefix         := "math_schema"
   headerGuard     := "MATH_SCHEMA_ABI_H"
@@ -100,9 +116,16 @@ def mathArenaSchema : ArenaSpec where
       , cCountMacro := "MATH_COUNT_SURGERY_META"
       , mapDecl := "MathSurgeryMeta64 surgery_meta[MATH_COUNT_SURGERY_META];"
       }
-    , { name := "aux"
+    , { name := "atlas_meta"
       , baseSlot := 25
-      , count := 231
+      , count := 8
+      , cSlotMacro := "MATH_SLOT_ATLAS_META_BASE"
+      , cCountMacro := "MATH_COUNT_ATLAS_META"
+      , mapDecl := "MathAtlasMeta64 atlas_meta[MATH_COUNT_ATLAS_META];"
+      }
+    , { name := "aux"
+      , baseSlot := 33
+      , count := 223
       , cSlotMacro := "MATH_SLOT_AUX_BASE"
       , cCountMacro := "MATH_MAX_AUX"
       , mapDecl := "uint64_t aux[MATH_MAX_AUX][8];"
@@ -113,6 +136,7 @@ def mathArenaSchema : ArenaSpec where
     , latticeMetaLayout
     , homologyMetaLayout
     , surgeryMetaLayout
+    , atlasMetaLayout
     ]
 
 def emitSchemaOnly (outPath : System.FilePath) : IO Unit := do

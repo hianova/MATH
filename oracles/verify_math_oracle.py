@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
 """
-MATH v0.1.0 — Independent Exact Python Mathematical Oracle & Lean Certificate Verifier
+MATH v1.0.0 — Independent Exact Python Mathematical Oracle & Lean Certificate Verifier
 =======================================================================================
 Re-computes from scratch using arbitrary-precision `int` and `fractions.Fraction`:
   1. All 8 canonical intersection-form lattices (`e8`, `neg_e8`, `h`, `cp2`, `s2xs2`,
-     `enriques`, `k3`, `2e8`) — Bareiss det, Bunch-Kaufman congruence `(b+, b-, sig)`,
-     evenness, unimodularity, Rokhlin mod-16, Donaldson definite, Furuta 10/8+2, 11/8;
-  2. All 6 simplicial triangulations (`s2`, `t2`, `rp2`, `klein`, `s3`, `s4`) — boundary
-     matrices `d_k`, chain check `d_k * d_{k+1} = 0`, exact integer Smith Normal Form,
-     Betti numbers, Euler-Poincaré `chi_f == chi_b`, and exact Z/2 torsion on `rp2` & `klein`;
-  3. High-dimensional surgery L-groups `L_n(Z)`, Kervaire-Milnor exotic sphere orders
-     `Theta_n`, Smale `n >= 5` & Markov `dim >= 4` undecidability regime across `n = 0..11`;
-  4. All 4 Lean 4 certificate emitters via `./build/math hunt <target>` compiled with
-     `lean`, checked with `leanchecker`, and audited for zero `sorryAx`/custom axioms.
+     `enriques`, `k3`, `2e8`);
+  2. All 6 simplicial triangulations (`s2`, `t2`, `rp2`, `klein`, `s3`, `s4`) — exact
+     integer SNF, Betti numbers, Euler-Poincaré, and Z/2 torsion on `rp2` & `klein`;
+  3. High-dimensional surgery L-groups `L_n(Z)`, exotic spheres `Theta_n`, Smale/Markov (`dim=0..11`);
+  4. All 4 3D knot Seifert matrices (`unknot`, `trefoil`, `figure8`, `twist52`) — Alexander,
+     determinant, Murasugi signature, chirality;
+  5. All 20 finite simple Lie algebras (`A1..A8`, `B2..B4`, `C3`, `D4..D6`, `E6..E8`, `F4`, `G2`)
+     — Cartan matrix determinant via Bareiss & Kostant-Coxeter dimension identity;
+  6. All 5 Permanent vs Determinant comparison presets (`j4`, `j5`, `j6`, `e8`, `id4`) via
+     independent Ryser subset-inclusion-exclusion vs Bareiss determinant;
+  7. All 7 Lean 4 certificate emitters via `./build/math hunt <target>` compiled with `lean`
+     `-DwarningAsError=true` and verified by `leanchecker`.
 """
 
 from __future__ import annotations
@@ -21,7 +24,6 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 from fractions import Fraction
 from pathlib import Path
@@ -243,7 +245,6 @@ def snf_exact(mat: List[List[int]], rows: int, cols: int) -> Tuple[int, List[int
             prog = False
             for i in range(k + 1, rows):
                 if w[i][k] != 0:
-                    q = int(w[i][k] // w[k][k]) if (w[i][k] * w[k][k] >= 0) else -int((-w[i][k] if w[i][k] < 0 else w[i][k]) // abs(w[k][k]))
                     q = w[i][k] // w[k][k]
                     if w[i][k] < 0 and w[i][k] % w[k][k] != 0:
                         q += 1
@@ -289,8 +290,7 @@ def snf_exact(mat: List[List[int]], rows: int, cols: int) -> Tuple[int, List[int
             w[k][k:] = [-x for x in w[k][k:]]
         inv.append(w[k][k])
         k += 1
-    torsion = [x for x in inv if x > 1]
-    return k, torsion
+    return k, [x for x in inv if x > 1]
 
 
 def homology_exact(num_v: int, top_simps: Sequence[Tuple[int, ...]]) -> Dict[str, object]:
@@ -325,8 +325,7 @@ def homology_exact(num_v: int, top_simps: Sequence[Tuple[int, ...]]) -> Dict[str
         for c, s in enumerate(up):
             for omit in range(k + 1):
                 sub = tuple(s[p] for p in range(k + 1) if p != omit)
-                r = low_idx[sub]
-                mat[r][c] += 1 if (omit % 2 == 0) else -1
+                mat[low_idx[sub]][c] += 1 if (omit % 2 == 0) else -1
         d_mats[k] = mat
         rk, tor = snf_exact(mat, len(low), len(up))
         ranks[k] = rk
@@ -335,8 +334,7 @@ def homology_exact(num_v: int, top_simps: Sequence[Tuple[int, ...]]) -> Dict[str
 
     chain_ok = 1
     for k in range(1, top_dim):
-        a = d_mats[k]
-        b = d_mats[k + 1]
+        a, b = d_mats[k], d_mats[k + 1]
         m, n, p = len(a), len(a[0]), len(b[0])
         for i in range(m):
             for j in range(p):
@@ -385,6 +383,106 @@ COMPLEX_PRESETS = {
     ),
     "s3": (5, [tuple(v for v in range(5) if v != skip) for skip in range(5)]),
     "s4": (6, [tuple(v for v in range(6) if v != skip) for skip in range(6)]),
+}
+
+
+# ---------------------------------------------------------------------------
+# 3. Exact 3D Knot, ADE/BCFG Lie Algebra & Ryser Permanent Oracles
+# ---------------------------------------------------------------------------
+
+KNOT_PRESETS = {
+    "unknot": (0, 1, 0, 0),
+    "trefoil": (-1, 1, 0, -1),
+    "figure8": (1, 0, -1, -1),
+    "twist52": (-1, 1, 0, -2),
+}
+
+
+def knot_exact(v: Tuple[int, int, int, int]) -> Dict[str, int]:
+    a, b, c, d = v
+    c2 = a * d - b * c
+    c1 = b * b + c * c - 2 * a * d
+    sym_det = 4 * a * d - (b + c) ** 2
+    sym = [[2 * a, b + c], [b + c, 2 * d]]
+    lat = classify_lattice_exact(sym)
+    return {
+        "alex_c2": c2,
+        "alex_c1": c1,
+        "alex_c0": c2,
+        "alex_at_1": (b - c) ** 2,
+        "alex_at_neg1": sym_det,
+        "knot_det_signed": sym_det,
+        "signature": lat["signature"],
+        "is_chiral_witness": 1 if lat["signature"] != 0 else 0,
+        "skew_unit_ok": 1 if abs(b - c) == 1 else 0,
+        "thurston_geometries": 8,
+    }
+
+
+def make_lie_cartan(typ: str) -> Tuple[int, int, int, int, List[List[int]]]:
+    fam, rk = typ[0], int(typ[1:])
+    mat = [[2 if i == j else 0 for j in range(rk)] for i in range(rk)]
+    if fam == "a":
+        for i in range(rk - 1):
+            mat[i][i + 1] = mat[i + 1][i] = -1
+        return rk, rk + 1, rk * (rk + 2), 1, mat
+    if fam == "b":
+        for i in range(rk - 1):
+            mat[i][i + 1] = mat[i + 1][i] = -1
+        mat[rk - 2][rk - 1] = -2
+        return rk, 2 * rk, rk * (2 * rk + 1), 0, mat
+    if fam == "c":
+        for i in range(rk - 1):
+            mat[i][i + 1] = mat[i + 1][i] = -1
+        mat[rk - 1][rk - 2] = -2
+        return rk, 2 * rk, rk * (2 * rk + 1), 0, mat
+    if fam == "d":
+        for i in range(rk - 2):
+            mat[i][i + 1] = mat[i + 1][i] = -1
+        mat[rk - 3][rk - 1] = mat[rk - 1][rk - 3] = -1
+        return rk, 2 * rk - 2, rk * (2 * rk - 1), 1, mat
+    if fam == "e":
+        for i in range(rk - 2):
+            mat[i][i + 1] = mat[i + 1][i] = -1
+        mat[2][rk - 1] = mat[rk - 1][2] = -1
+        cox = {6: 12, 7: 18, 8: 30}[rk]
+        dim = {6: 78, 7: 133, 8: 248}[rk]
+        return rk, cox, dim, 1, mat
+    if fam == "f":
+        mat[0][1] = mat[1][0] = -1
+        mat[1][2] = -2
+        mat[2][1] = -1
+        mat[2][3] = mat[3][2] = -1
+        return 4, 12, 52, 0, mat
+    assert fam == "g" and rk == 2
+    mat[0][1], mat[1][0] = -3, -1
+    return 2, 6, 14, 0, mat
+
+
+LIE_TYPES = (
+    [f"a{i}" for i in range(1, 9)]
+    + ["b2", "b3", "b4", "c3", "d4", "d5", "d6", "e6", "e7", "e8", "f4", "g2"]
+)
+
+
+def ryser_perm_exact(mat: List[List[int]]) -> int:
+    n = len(mat)
+    acc = 0
+    for mask in range(1, 1 << n):
+        bits = mask.bit_count()
+        prod = 1
+        for r in range(n):
+            prod *= sum(mat[r][c] for c in range(n) if (mask >> c) & 1)
+        acc += (-prod) if ((n - bits) & 1) else prod
+    return acc
+
+
+PERM_PRESETS = {
+    "j4": [[1] * 4 for _ in range(4)],
+    "j5": [[1] * 5 for _ in range(5)],
+    "j6": [[1] * 6 for _ in range(6)],
+    "e8": make_e8_block(1),
+    "id4": [[1 if i == j else 0 for j in range(4)] for i in range(4)],
 }
 
 
@@ -437,14 +535,14 @@ def main() -> int:
             exp = classify_lattice_exact(mat)
             got = run_cli_json(["classify-lattice", "--preset", name], tdir / f"lat_{name}.json")
             for k, v in exp.items():
-                assert got[k] == v, f"Lattice {name} field {k}: got {got[k]} != oracle {v}"
+                assert got[k] == v, f"Lattice {name} {k}: {got[k]} != {v}"
 
         # 2. All 6 simplicial homology presets
         for name, (nv, simps) in COMPLEX_PRESETS.items():
             exp = homology_exact(nv, simps)
             got = run_cli_json(["classify-homology", "--preset", name], tdir / f"cx_{name}.json")
             for k, v in exp.items():
-                assert got[k] == v, f"Homology {name} field {k}: got {got[k]} != oracle {v}"
+                assert got[k] == v, f"Homology {name} {k}: {got[k]} != {v}"
 
         # 3. High-dim surgery classification dim = 0..11
         theta = {0: 1, 1: 1, 2: 1, 3: 1, 4: 0, 5: 1, 6: 1, 7: 28, 8: 2, 9: 8, 10: 6, 11: 992}
@@ -461,13 +559,52 @@ def main() -> int:
                 assert got["decidable_class"] == (1 if (dim <= 3 or pi1 == 1) else 0)
                 assert got["smooth_h_cobordism_ok"] == (1 if (dim >= 5 and pi1 == 1) else 0)
 
-        # 4. All 4 hunt Lean certificates compiled + leanchecked
-        for target in ("e8-separation", "k3-eleven-eighths", "rp2-torsion", "dim7-exotic"):
+        # 4. All 4 3D knot Seifert presets
+        for name, v in KNOT_PRESETS.items():
+            exp = knot_exact(v)
+            got = run_cli_json(["classify-knot", "--preset", name], tdir / f"knot_{name}.json")
+            for k, val in exp.items():
+                assert got[k] == val, f"Knot {name} {k}: {got[k]} != {val}"
+
+        # 5. All 20 finite simple Lie algebras
+        for typ in LIE_TYPES:
+            rk, cox, dim, sl, mat = make_lie_cartan(typ)
+            cdet = bareiss_det_exact(mat)
+            got = run_cli_json(["classify-lie", "--type", typ], tdir / f"lie_{typ}.json")
+            assert got["rank"] == rk
+            assert got["coxeter"] == cox
+            assert got["root_count"] == rk * cox
+            assert got["lie_dim"] == dim
+            assert got["kostant_ok"] == (1 if dim == rk + rk * cox else 0)
+            assert got["is_simply_laced"] == sl
+            assert got["cartan_det"] == cdet
+            assert got["is_unimodular"] == (1 if cdet == 1 else 0)
+
+        # 6. All 5 Permanent vs Determinant presets
+        for name, mat in PERM_PRESETS.items():
+            pv = ryser_perm_exact(mat)
+            dv = bareiss_det_exact(mat)
+            got = run_cli_json(["compare-perm-det", "--preset", name], tdir / f"perm_{name}.json")
+            assert got["n"] == len(mat)
+            assert got["perm_val"] == pv
+            assert got["det_val"] == dv
+            assert got["split_witness"] == (1 if pv != dv else 0)
+
+        # 7. All 7 hunt Lean certificates compiled + leanchecked
+        for target in (
+            "e8-separation",
+            "k3-eleven-eighths",
+            "rp2-torsion",
+            "dim7-exotic",
+            "trefoil-chiral",
+            "e8-lie-unimodular",
+            "perm-det-split",
+        ):
             verify_hunt_lean_cert(target, tdir, lean_search)
 
     print(
-        "[Oracle] PASS | 8 lattices + 6 homology complexes (incl. RP^2 & Klein Z/2 torsion) + "
-        "24 dim/pi1 queries + 4 Lean certificates leanchecked (0 sorry, 0 axioms)"
+        "[Oracle] PASS | 8 lattices + 6 complexes + 24 dim/pi1 + 4 knots + 20 Lie Cartans + "
+        "5 perm/det matrices + 7 Lean certs leanchecked (0 sorry, 0 axioms)"
     )
     return 0
 
