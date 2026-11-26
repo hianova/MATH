@@ -61,7 +61,7 @@
 (check-sat)
 (pop)
 
-; CHECK 6: E_8 Kostant-Coxeter dimension identity rank=8, cox=30 => dim(E_8) = 8 + 30*8 == 248 (expect UNSAT for inequality)
+; CHECK 6: E_8 Kostant-Coxeter dimension identity rank=8, cox=30 => dim(E_8) != 8 + 30*8 (expect UNSAT)
 (declare-const dim_e8 Int)
 (push)
 (assert (= rank 8))
