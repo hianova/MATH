@@ -12,7 +12,7 @@ on:
 
 jobs:
   verify-math:
-    name: MATH v1.1.0 Atlas of Classification & Complexity Boundaries (${{ matrix.os }})
+    name: MATH v1.2.0 Atlas of Classification & Complexity Boundaries (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -57,7 +57,7 @@ jobs:
           fi
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: Build FLOW & Run MATH v1.1.0 8-Gate Verification
+      - name: Build FLOW & Run MATH v1.2.0 8-Gate Verification
         run: |
           export PATH="$HOME/.elan/bin:$PATH"
           if [ "$(uname -s)" = "Darwin" ]; then
