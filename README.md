@@ -1,4 +1,4 @@
-# MATH v1.0.0
+# MATH v1.1.0
 
 **Atlas of Mathematical Classification & Complexity Boundaries — Pure-`Init` Lean 4 Tower, Ring-0 Exact Invariant Kernel & INFO Proof-DAG MDL Gate**
 
@@ -8,7 +8,7 @@ Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `
 
 ## Architecture
 
-### 1. Zero-Mathlib (`Init`-only) 7-Pillar Lean 4 Tower (`86` Theorems, `0 sorry`, `0 axiom`)
+### 1. Zero-Mathlib (`Init`-only) 8-Pillar Lean 4 Tower (`192` Theorems, `0 sorry`, `0 axiom`)
 
 | Pillar | Module | Focus | Theorems |
 | :--- | :--- | :--- | :---: |
@@ -19,7 +19,8 @@ Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `
 | **Layer 2c** | `Math/LieAlgebra.lean` | ADE/BCFG Cartan classification ($1/p+1/q+1/r>1 \iff D_n, E_{6,7,8}$), Kostant–Coxeter identity, $E_8$ unimodularity bridging Lie algebras & 4D manifolds | `12` |
 | **Layer 3a** | `Math/Manifold.lean` | Freedman vs Donaldson $E_8$ bifurcation, Wall $L_n(\mathbb{Z})$ 4-periodicity, Milnor $\Theta_7 = 28$ & $\Theta_{11} = 992$, Markov $\dim \ge 4$ undecidability reduction, MDL dominance | `12` |
 | **Layer 3b** | `Math/Complexity.lean` | Strassen asymptotic spectral points, Euclidean tensor price cut bounds, `perm` vs `det`, Strassen $7^k < 8^k$, 4-Quadrant Classification Atlas unification | `12` |
-| **Umbrella & ABI** | `Math/Theory.lean`, `Math.lean` | Re-exports all 7 pillars (`86` theorems); compiles 256-slot `16,384 B` `MathArenaMap` C17 ABI header (`build/math_schema_abi.h`) | — |
+| **Layer 3c** | `Math/ProofComplexity.lean` | Shannon counting, Razborov–Rudich natural proofs & Baker–Gill–Solovay barriers; $\mathbb{F}_2$ `perm = det`, $x^k = x$ & Strassen additive collapse; Resolution soundness, $PHP_n^{n+1}$, monotone separation & general-$w$ Erdős–Rado Sunflower Lemma | `106` |
+| **Umbrella & ABI** | `Math/Theory.lean`, `Math.lean` | Re-exports all 8 pillars (`192` theorems); compiles 256-slot `16,384 B` `MathArenaMap` C17 ABI header (`build/math_schema_abi.h`) | — |
 
 ---
 
@@ -36,7 +37,7 @@ Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `
 
 | Gate | Command | What It Proves |
 | :--- | :--- | :--- |
-| **Gate 0** | `make gate0` | 9 Lean modules compile (`Init` only, `86` theorems), `0 sorry`/`0 axiom`, `leanchecker` passes, `math_schema_abi.h` bit-exact |
+| **Gate 0** | `make gate0` | 10 Lean modules compile (`Init` only, `192` theorems), `0 sorry`/`0 axiom`, `leanchecker` passes, `math_schema_abi.h` bit-exact |
 | **Gate 1** | `make gate1` | `clang-format --dry-run --Werror` + `clang-tidy` zero warnings |
 | **Gate 2** | `make gate2` | `math_ring0.o`: `0` undefined symbols, `0` hardware div / FP / SIMD / `blr` instructions |
 | **Gate 3** | `make gate3` | `./build/math selftest`: 20 test suites `T1..T20` (`fails=0`) |
@@ -44,7 +45,7 @@ Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `
 | **Gate 5** | `make gate5` | `oracles/verify_math_oracle.py`: independent exact Python verification of 8 lattices, 6 complexes, 24 dim/$\pi_1$, 4 knots, 20 Lie Cartans, 5 perm/det matrices & 7 `leanchecker`-verified Lean certs |
 | **Gate 6** | `make gate6` | `tools/math_sabotage_check.py`: `36/36` single-fault Ring-0 mutants across 12 categories killed |
 | **Gate 7** | `make gate7` | Bit-exact deterministic replay across `selftest`, lattice, homology, surgery, knot, Lie & perm-det CLI queries |
-| **Distill** | `make distill` | `experiments/math_mdl_distill.py`: `0` dead struct fields, `0` unused hypotheses, `.infp v2` SHA-256 decode + isolated `Challenge` replay of both `Math.Manifold` & `Math.Complexity` |
+| **Distill** | `make distill` | `experiments/math_mdl_distill.py`: `0` dead struct fields, `0` unused hypotheses, `.infp v2` SHA-256 decode + isolated `Challenge` replay across `Math.Manifold`, `Math.Complexity` & `Math.ProofComplexity` |
 
 ---
 
