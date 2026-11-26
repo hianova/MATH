@@ -354,6 +354,39 @@ def main() -> int:
             theorem_names=("Math.ProofComplexity.shannon_counting_barrier",),
             forbidden_imports=("Math.ProofComplexity", "Math.Theory"),
         )
+        rep_combinatorics = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.Combinatorics",
+            base_oleans=(
+                "Algebra.olean",
+                "Lattice.olean",
+                "Homology.olean",
+                "Manifold.olean",
+                "Knot3D.olean",
+                "LieAlgebra.olean",
+                "Complexity.olean",
+                "ProofComplexity.olean",
+            ),
+            base_modules="Math.Algebra,Math.Lattice,Math.Homology,Math.Manifold,Math.Knot3D,Math.LieAlgebra,Math.Complexity,Math.ProofComplexity",
+            chal_module="ChallengeCombinatorics",
+            chal_src_text=(
+                "namespace Math.Combinatorics\n"
+                "theorem conservative_field_no_shield_gain (w_up w_down w_ext w_net : Int)\n"
+                "    (h_cons : w_up + w_down = 0)\n"
+                "    (h_passive : w_ext = 0)\n"
+                "    (h_bal : w_net = w_up + w_down + w_ext) :\n"
+                "    ¬ (0 < w_net) := by\n"
+                "  sorry\n"
+                "end Math.Combinatorics\n"
+            ),
+            tamper_old="w_ext = 0",
+            tamper_new="w_ext = 1",
+            theorem_names=("Math.Combinatorics.conservative_field_no_shield_gain",),
+            forbidden_imports=("Math.Combinatorics", "Math.Theory"),
+        )
 
     summary: Dict[str, Any] = {
         "module": "Math.Theory",
@@ -363,7 +396,7 @@ def main() -> int:
         "dag_nodes": distill_res.get("total_dag_nodes"),
         "raw_src_bytes": raw_src_bytes,
         "olean_bytes": olean_bytes,
-        "replays": [rep_manifold, rep_complexity, rep_proof_complexity],
+        "replays": [rep_manifold, rep_complexity, rep_proof_complexity, rep_combinatorics],
     }
     out_path = MATH_ROOT / "build" / "math_mdl_distill.json"
     out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -372,7 +405,7 @@ def main() -> int:
         f"[MATH-Distill] PASS | dead_fields=0 unused_hyps=0 | .olean={olean_bytes}B | "
         f"tree={summary['tree_nodes']} -> dag={summary['dag_nodes']}"
     )
-    for rep in (rep_manifold, rep_complexity, rep_proof_complexity):
+    for rep in (rep_manifold, rep_complexity, rep_proof_complexity, rep_combinatorics):
         print(
             f"  {rep['module']:<16} json={rep['dag_json_bytes']:>6}B lzma9={rep['lzma9_bytes']:>5}B "
             f"gz9={rep['gzip9_bytes']:>5}B -> .infp v2={rep['infp_v2_bytes']:>5}B "
