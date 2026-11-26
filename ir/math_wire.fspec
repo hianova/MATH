@@ -1,4 +1,4 @@
-# FLOW v10.0.0 ArenaSchema: 64-byte MATH Lattice, Homology & Surgery Wire Cells
+# FLOW v10.0.0 ArenaSchema: 64-byte MATH Lattice, Homology, Surgery & Atlas Wire Cells
 arena 4 math_wire build/math_wire.h math_wire_cell_t math_wire_map_t math_wire_arena_t
 
 layout lattice_meta math_lattice_wire_t
@@ -45,6 +45,21 @@ layout surgery_meta math_surgery_wire_t
   field pad1 384 u64 1
   field pad2 448 u64 1
 
-region lattice 0 2 lattice_meta MATH_WIRE_SLOT_LATTICE -
-region homology 2 1 homology_meta MATH_WIRE_SLOT_HOMOLOGY -
-region surgery 3 1 surgery_meta MATH_WIRE_SLOT_SURGERY -
+layout atlas_meta math_atlas_wire_t
+  field knot_det 0 i64 1
+  field perm_val 64 i64 1
+  field det_val 128 i64 1
+  field knot_sig 192 i32 1
+  field knot_chiral 224 u32 1
+  field lie_dim 256 u32 1
+  field lie_roots 288 u32 1
+  field lie_cartan_det 320 u32 1
+  field strassen_gap 352 u32 1
+  field quadrant 384 u32 1
+  field pad0 416 u32 1
+  field pad1 448 u64 1
+
+region lattice 0 1 lattice_meta MATH_WIRE_SLOT_LATTICE -
+region homology 1 1 homology_meta MATH_WIRE_SLOT_HOMOLOGY -
+region surgery 2 1 surgery_meta MATH_WIRE_SLOT_SURGERY -
+region atlas 3 1 atlas_meta MATH_WIRE_SLOT_ATLAS -

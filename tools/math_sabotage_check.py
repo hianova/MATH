@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-MATH v0.1.0 — Layer-1 24-Mutant Single-Fault Ring-0 Sabotage Suite
+MATH v1.0.0 — Layer-1 36-Mutant Single-Fault Ring-0 Sabotage Suite
 ====================================================================
-Injects 24 surgical single-fault defects across 8 functional categories into
+Injects 36 surgical single-fault defects across 12 functional categories into
 `src/math_ring0.c` via `FLOW/sdk/tools/flow_sabotage_runner.py` and asserts
-that every single mutant (24/24) is caught by `./build/math selftest` (`T1..T14`).
+that every single mutant (36/36) is caught by `./build/math selftest` (`T1..T20`).
 """
 
 from __future__ import annotations
@@ -176,6 +176,82 @@ MUTANTS: List[FlowMutant] = [
         "simplicial_arena",
         "map->surgery_meta[slot_idx].exotic_spheres = r->exotic_spheres;",
         "map->surgery_meta[slot_idx].exotic_spheres = 0U;",
+    ),
+    # 9. knot_alexander (3)
+    FlowMutant(
+        "M25_knot_alex_c1",
+        "knot_alexander",
+        "math_i128 c1 = b * b + c * c - (math_i128)2 * a * d;",
+        "math_i128 c1 = b * b + c * c + (math_i128)2 * a * d;",
+    ),
+    FlowMutant(
+        "M26_knot_sym_det",
+        "knot_alexander",
+        "math_i128 sym_det = (math_i128)4 * a * d - bc_sum * bc_sum;",
+        "math_i128 sym_det = (math_i128)4 * a * d + bc_sum * bc_sum;",
+    ),
+    FlowMutant(
+        "M27_knot_chiral_flag",
+        "knot_alexander",
+        "out->is_chiral_witness = (out->signature != 0) ? 1U : 0U;",
+        "out->is_chiral_witness = 0U;",
+    ),
+    # 10. lie_cartan (3)
+    FlowMutant(
+        "M28_lie_g2_triple_bond",
+        "lie_cartan",
+        "mat_out[0U * rk + 1U] = -3;",
+        "mat_out[0U * rk + 1U] = -1;",
+    ),
+    FlowMutant(
+        "M29_lie_root_count",
+        "lie_cartan",
+        "out->root_count = rk * cox;",
+        "out->root_count = rk + cox;",
+    ),
+    FlowMutant(
+        "M30_lie_unimodular_flag",
+        "lie_cartan",
+        "out->is_unimodular = (det == 1) ? 1U : 0U;",
+        "out->is_unimodular = 0U;",
+    ),
+    # 11. ryser_perm (3)
+    FlowMutant(
+        "M31_ryser_parity_sign",
+        "ryser_perm",
+        "if ((diff & 1U) != 0U) {\n            acc -= prod;\n        } else {\n            acc += prod;",
+        "if ((diff & 1U) == 0U) {\n            acc -= prod;\n        } else {\n            acc += prod;",
+    ),
+    FlowMutant(
+        "M32_ryser_row_sum",
+        "ryser_perm",
+        "row_sum += (math_i128)mat[r * nu + c];",
+        "row_sum -= (math_i128)mat[r * nu + c];",
+    ),
+    FlowMutant(
+        "M33_perm_det_split_flag",
+        "ryser_perm",
+        "out->split_witness = (out->perm_val != out->det_val) ? 1U : 0U;",
+        "out->split_witness = 0U;",
+    ),
+    # 12. atlas_arena (3)
+    FlowMutant(
+        "M34_tensor_price_cut",
+        "atlas_arena",
+        "return bits * min_dist;",
+        "return bits + min_dist;",
+    ),
+    FlowMutant(
+        "M35_atlas_knot_det_slot",
+        "atlas_arena",
+        "map->atlas_meta[slot_idx].knot_det = kr->knot_det_signed;",
+        "map->atlas_meta[slot_idx].knot_det = 0;",
+    ),
+    FlowMutant(
+        "M36_atlas_lie_dim_slot",
+        "atlas_arena",
+        "map->atlas_meta[slot_idx].lie_dim = lr->lie_dim;",
+        "map->atlas_meta[slot_idx].lie_dim = 0U;",
     ),
 ]
 

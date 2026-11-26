@@ -1080,3 +1080,301 @@ void math_arena_record_surgery(MathArenaMap *map, uint32_t slot_idx, const math_
     map->surgery_meta[slot_idx].pad1 = UINT64_C(0);
     map->surgery_meta[slot_idx].pad2 = UINT64_C(0);
 }
+
+/* ============================================================================
+ * 7. 3D Knots, ADE/BCFG Lie Algebras, Ryser Permanent & Classification Atlas
+ * ============================================================================ */
+
+int math_preset_knot(uint32_t preset_id, int64_t seifert_out[4]) {
+    if (seifert_out == NULL || preset_id >= MATH_KNOT_COUNT) {
+        return -1;
+    }
+    static const int64_t k_forms[MATH_KNOT_COUNT][4] = {
+        {0, 1, 0, 0},   /* Unknot */
+        {-1, 1, 0, -1}, /* Trefoil 3_1 */
+        {1, 0, -1, -1}, /* Figure-eight 4_1 */
+        {-1, 1, 0, -2}, /* Twist 5_2 */
+    };
+    for (size_t i = 0U; i < 4U; i++) {
+        seifert_out[i] = k_forms[preset_id][i];
+    }
+    return 0;
+}
+
+int math_classify_knot_seifert(const int64_t seifert[4], math_knot_res_t *out) {
+    if (seifert == NULL || out == NULL) {
+        return -1;
+    }
+    math_memzero(out, sizeof(*out));
+    math_i128 a = (math_i128)seifert[0];
+    math_i128 b = (math_i128)seifert[1];
+    math_i128 c = (math_i128)seifert[2];
+    math_i128 d = (math_i128)seifert[3];
+
+    math_i128 c2 = a * d - b * c;
+    math_i128 c1 = b * b + c * c - (math_i128)2 * a * d;
+    math_i128 bc_sum = b + c;
+    math_i128 sym_det = (math_i128)4 * a * d - bc_sum * bc_sum;
+    math_i128 skew = b - c;
+
+    out->alex_c2 = (int64_t)c2;
+    out->alex_c1 = (int64_t)c1;
+    out->alex_c0 = (int64_t)c2;
+    out->alex_at_1 = (int64_t)(skew * skew);
+    out->alex_at_neg1 = (int64_t)sym_det;
+    out->knot_det_signed = (int64_t)sym_det;
+    out->skew_unit_ok = (skew == 1 || skew == -1) ? 1U : 0U;
+    out->thurston_geometries = 8U;
+
+    int64_t sym[4] = {
+        seifert[0] * 2,
+        seifert[1] + seifert[2],
+        seifert[1] + seifert[2],
+        seifert[3] * 2,
+    };
+    math_lattice_res_t lr;
+    if (math_classify_lattice(sym, 2U, &lr) != 0) {
+        return -1;
+    }
+    out->signature = (int32_t)lr.signature;
+    out->is_chiral_witness = (out->signature != 0) ? 1U : 0U;
+    return 0;
+}
+
+int math_preset_lie_cartan(uint32_t lie_id, int64_t *mat_out, uint32_t *rank_out,
+                           uint32_t *coxeter_out, uint32_t *dim_out, uint32_t *simply_laced_out) {
+    if (mat_out == NULL || rank_out == NULL || coxeter_out == NULL || dim_out == NULL ||
+        simply_laced_out == NULL || lie_id >= MATH_LIE_COUNT) {
+        return -1;
+    }
+    static const uint32_t k_rank[MATH_LIE_COUNT] = {
+        1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, /* A1..A8 */
+        2U, 3U, 4U,                     /* B2..B4 */
+        3U,                             /* C3 */
+        4U, 5U, 6U,                     /* D4..D6 */
+        6U, 7U, 8U,                     /* E6..E8 */
+        4U, 2U,                         /* F4, G2 */
+    };
+    static const uint32_t k_cox[MATH_LIE_COUNT] = {
+        2U,  3U,  4U,  5U, 6U, 7U, 8U, 9U, /* A1..A8 */
+        4U,  6U,  8U,                      /* B2..B4 */
+        6U,                                /* C3 */
+        6U,  8U,  10U,                     /* D4..D6 */
+        12U, 18U, 30U,                     /* E6..E8 */
+        12U, 6U,                           /* F4, G2 */
+    };
+    static const uint32_t k_dim[MATH_LIE_COUNT] = {
+        3U,  8U,   15U,  24U, 35U, 48U, 63U, 80U, /* A1..A8 */
+        10U, 21U,  36U,                           /* B2..B4 */
+        21U,                                      /* C3 */
+        28U, 45U,  66U,                           /* D4..D6 */
+        78U, 133U, 248U,                          /* E6..E8 */
+        52U, 14U,                                 /* F4, G2 */
+    };
+    static const uint32_t k_sl[MATH_LIE_COUNT] = {
+        1U, 1U, 1U, 1U, 1U, 1U, 1U, 1U, /* A1..A8 */
+        0U, 0U, 0U,                     /* B2..B4 */
+        0U,                             /* C3 */
+        1U, 1U, 1U,                     /* D4..D6 */
+        1U, 1U, 1U,                     /* E6..E8 */
+        0U, 0U,                         /* F4, G2 */
+    };
+
+    size_t rk = (size_t)(k_rank[lie_id] & 31U);
+    if (rk == 0U || rk > (size_t)MATH_MAX_LAT_N) {
+        return -1;
+    }
+    *rank_out = (uint32_t)rk;
+    *coxeter_out = k_cox[lie_id];
+    *dim_out = k_dim[lie_id];
+    *simply_laced_out = k_sl[lie_id];
+    math_memzero(mat_out, rk * rk * sizeof(int64_t));
+
+    for (size_t i = 0U; i < rk; i++) {
+        mat_out[i * rk + i] = 2;
+    }
+
+    if (lie_id <= MATH_LIE_A8 || (lie_id >= MATH_LIE_B2 && lie_id <= MATH_LIE_C3)) {
+        for (size_t i = 0U; i + 1U < rk; i++) {
+            mat_out[i * rk + (i + 1U)] = -1;
+            mat_out[(i + 1U) * rk + i] = -1;
+        }
+        if (lie_id >= MATH_LIE_B2 && lie_id <= MATH_LIE_B4 && rk >= 2U) {
+            mat_out[(rk - 2U) * rk + (rk - 1U)] = -2;
+        } else if (lie_id == MATH_LIE_C3 && rk >= 2U) {
+            mat_out[(rk - 1U) * rk + (rk - 2U)] = -2;
+        }
+    } else if (lie_id >= MATH_LIE_D4 && lie_id <= MATH_LIE_D6) {
+        /* Spine 0..rk-3 plus fork from rk-3 to rk-2 and rk-1 */
+        for (size_t i = 0U; i + 2U < rk; i++) {
+            mat_out[i * rk + (i + 1U)] = -1;
+            mat_out[(i + 1U) * rk + i] = -1;
+        }
+        if (rk >= 3U) {
+            size_t branch = rk - 3U;
+            size_t tail = rk - 1U;
+            mat_out[branch * rk + tail] = -1;
+            mat_out[tail * rk + branch] = -1;
+        }
+    } else if (lie_id >= MATH_LIE_E6 && lie_id <= MATH_LIE_E8) {
+        /* Spine 0..(rk-2) plus branch edge (2, rk-1) */
+        for (size_t i = 0U; i + 2U < rk; i++) {
+            mat_out[i * rk + (i + 1U)] = -1;
+            mat_out[(i + 1U) * rk + i] = -1;
+        }
+        if (rk >= 4U) {
+            size_t leaf = rk - 1U;
+            mat_out[2U * rk + leaf] = -1;
+            mat_out[leaf * rk + 2U] = -1;
+        }
+    } else if (lie_id == MATH_LIE_F4) {
+        mat_out[0U * rk + 1U] = -1;
+        mat_out[1U * rk + 0U] = -1;
+        mat_out[1U * rk + 2U] = -2;
+        mat_out[2U * rk + 1U] = -1;
+        mat_out[2U * rk + 3U] = -1;
+        mat_out[3U * rk + 2U] = -1;
+    } else {
+        /* G_2: 2x2 Cartan [[2, -3], [-1, 2]] */
+        mat_out[0U * rk + 1U] = -3;
+        mat_out[1U * rk + 0U] = -1;
+    }
+    return 0;
+}
+
+int math_classify_lie(uint32_t lie_id, math_lie_res_t *out) {
+    if (out == NULL || lie_id >= MATH_LIE_COUNT) {
+        return -1;
+    }
+    math_memzero(out, sizeof(*out));
+    int64_t cartan[MATH_MAX_LAT_N * MATH_MAX_LAT_N];
+    uint32_t rk = 0U, cox = 0U, dim = 0U, sl = 0U;
+    if (math_preset_lie_cartan(lie_id, cartan, &rk, &cox, &dim, &sl) != 0) {
+        return -1;
+    }
+    int64_t det = 0;
+    if (math_bareiss_det_i64(cartan, rk, &det) != 0) {
+        return -1;
+    }
+    out->lie_id = lie_id;
+    out->rank = rk;
+    out->coxeter = cox;
+    out->root_count = rk * cox;
+    out->lie_dim = dim;
+    out->is_simply_laced = sl;
+    out->is_unimodular = (det == 1) ? 1U : 0U;
+    out->kostant_ok = (dim == rk + out->root_count) ? 1U : 0U;
+    out->cartan_det = det;
+    return 0;
+}
+
+int math_ryser_perm_i64(const int64_t *mat, uint32_t n, int64_t *perm_out) {
+    if (mat == NULL || perm_out == NULL || n == 0U || n > MATH_MAX_PERM_N) {
+        return -1;
+    }
+    size_t nu = (size_t)(n & 15U);
+    if (nu == 0U || nu > (size_t)MATH_MAX_PERM_N) {
+        return -1;
+    }
+    uint32_t total_masks = UINT32_C(1) << (uint32_t)nu;
+    math_i128 acc = 0;
+    for (uint32_t mask = UINT32_C(1); mask < total_masks; mask++) {
+        size_t bits = 0U;
+        for (size_t c = 0U; c < nu; c++) {
+            if (((mask >> (uint32_t)c) & UINT32_C(1)) != 0U) {
+                bits++;
+            }
+        }
+        math_i128 prod = 1;
+        for (size_t r = 0U; r < nu; r++) {
+            math_i128 row_sum = 0;
+            for (size_t c = 0U; c < nu; c++) {
+                if (((mask >> (uint32_t)c) & UINT32_C(1)) != 0U) {
+                    row_sum += (math_i128)mat[r * nu + c];
+                }
+            }
+            prod *= row_sum;
+            if (prod == 0) {
+                break;
+            }
+        }
+        size_t diff = (nu >= bits) ? (nu - bits) : 0U;
+        if ((diff & 1U) != 0U) {
+            acc -= prod;
+        } else {
+            acc += prod;
+        }
+    }
+    if (acc < (math_i128)INT64_MIN || acc > (math_i128)INT64_MAX) {
+        return -1;
+    }
+    *perm_out = (int64_t)acc;
+    return 0;
+}
+
+int math_preset_perm_mat(uint32_t preset_id, int64_t *mat_out, uint32_t *n_out) {
+    if (mat_out == NULL || n_out == NULL || preset_id >= MATH_PERM_COUNT) {
+        return -1;
+    }
+    static const uint32_t k_dims[MATH_PERM_COUNT] = {4U, 5U, 6U, 8U, 4U};
+    size_t nu = (size_t)(k_dims[preset_id] & 15U);
+    if (nu == 0U || nu > (size_t)MATH_MAX_PERM_N) {
+        return -1;
+    }
+    *n_out = (uint32_t)nu;
+    math_memzero(mat_out, nu * nu * sizeof(int64_t));
+
+    if (preset_id <= MATH_PERM_J6) {
+        for (size_t i = 0U; i < nu * nu; i++) {
+            mat_out[i] = 1;
+        }
+    } else if (preset_id == MATH_PERM_E8) {
+        write_e8_block(mat_out, (uint32_t)nu, 0U, 1);
+    } else {
+        for (size_t i = 0U; i < nu; i++) {
+            mat_out[i * nu + i] = 1;
+        }
+    }
+    return 0;
+}
+
+int math_compare_perm_det(const int64_t *mat, uint32_t n, math_perm_det_res_t *out) {
+    if (mat == NULL || out == NULL || n == 0U || n > MATH_MAX_PERM_N) {
+        return -1;
+    }
+    math_memzero(out, sizeof(*out));
+    out->n = n;
+    if (math_ryser_perm_i64(mat, n, &out->perm_val) != 0) {
+        return -1;
+    }
+    if (math_bareiss_det_i64(mat, n, &out->det_val) != 0) {
+        return -1;
+    }
+    out->split_witness = (out->perm_val != out->det_val) ? 1U : 0U;
+    return 0;
+}
+
+uint64_t math_tensor_price_cut_lb(uint64_t bits, uint64_t min_dist) {
+    return bits * min_dist;
+}
+
+void math_arena_record_atlas(MathArenaMap *map, uint32_t slot_idx, const math_knot_res_t *kr,
+                             const math_lie_res_t *lr, const math_perm_det_res_t *pr,
+                             uint32_t quadrant) {
+    if (map == NULL || kr == NULL || lr == NULL || pr == NULL ||
+        slot_idx >= MATH_COUNT_ATLAS_META) {
+        return;
+    }
+    map->atlas_meta[slot_idx].knot_det = kr->knot_det_signed;
+    map->atlas_meta[slot_idx].perm_val = pr->perm_val;
+    map->atlas_meta[slot_idx].det_val = pr->det_val;
+    map->atlas_meta[slot_idx].knot_sig = kr->signature;
+    map->atlas_meta[slot_idx].knot_chiral = kr->is_chiral_witness;
+    map->atlas_meta[slot_idx].lie_dim = lr->lie_dim;
+    map->atlas_meta[slot_idx].lie_roots = lr->root_count;
+    map->atlas_meta[slot_idx].lie_cartan_det = (uint32_t)lr->cartan_det;
+    map->atlas_meta[slot_idx].strassen_gap = 1U;
+    map->atlas_meta[slot_idx].quadrant = quadrant;
+    map->atlas_meta[slot_idx].pad0 = 0U;
+    map->atlas_meta[slot_idx].pad1 = UINT64_C(0);
+}

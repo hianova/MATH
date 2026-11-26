@@ -1,21 +1,16 @@
 #!/usr/bin/env python3
 """
-MATH v0.1.0 — INFO v1.1 Lean Proof-DAG Distillation, .infp v2 Codec & Isolated Replay
+MATH v1.0.0 — INFO v1.1 Lean Proof-DAG Distillation, .infp v2 Codec & Isolated Replay
 =====================================================================================
 Bridges `MATH` and `INFO` (`../INFO`):
-  1. Audits the complete 4-layer `Math.Theory` tower via `info_lean_distill.py`:
+  1. Audits the complete 7-pillar `Math.Theory` tower (`86` theorems) via `info_lean_distill.py`:
      - enforces `dead_fields == 0` and `unused_hyps == 0`;
-     - measures Proof Tree -> DAG sharing factor and Ring-0 `INFO_LANG_LEAN_EXPR` MDL;
-     - measures Dual-Layer `L_source x L_kernel` compactness.
-  2. Packs `Math.Manifold`'s hash-consed kernel Proof-DAG into `.infp v2`,
+     - measures Proof Tree -> DAG sharing factor and Ring-0 `INFO_LANG_LEAN_EXPR` MDL.
+  2. Packs BOTH `Math.Manifold` and `Math.Complexity` kernel Proof-DAGs into `.infp v2`,
      decompresses via zero-heap `INFO/build/info_decomp` verifying 100% SHA-256 identity,
      and confirms `.infp v2` strictly beats `gzip -9` and `lzma -9`.
-  3. Runs BOTH:
-     - `verify-dag` of decoded `Math.Manifold` with `Math/Manifold.olean` physically absent
-       (against isolated `Math.Lattice,Math.Homology` only);
-     - `verify-contract` against an isolated `ChallengeMath.lean` (`0 imports` of
-       `Math.Manifold`, `sorry` bodies, zero `attribute [simp]`/`set_option`), plus a
-       negative tamper rejection test (`< -> <=`) verifying TCB soundness.
+  3. Runs isolated `verify-dag` (target `.olean` physically absent!) AND isolated `Challenge`
+     `verify-contract` + negative type-tamper rejection on BOTH `Math.Manifold` and `Math.Complexity`.
 """
 
 from __future__ import annotations
@@ -29,7 +24,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Sequence
 
 
 MATH_ROOT = Path(__file__).resolve().parent.parent
@@ -55,6 +50,183 @@ from info_proof_codec import (  # type: ignore  # noqa: E402
 )
 
 
+def run_isolated_module_replay(
+    tdir: Path,
+    lean_bin: Path,
+    lean_path: str,
+    math_lean_dir: Path,
+    module_name: str,
+    base_oleans: Sequence[str],
+    base_modules: str,
+    chal_module: str,
+    chal_src_text: str,
+    tamper_old: str,
+    tamper_new: str,
+    theorem_names: Sequence[str],
+    forbidden_imports: Sequence[str],
+) -> Dict[str, Any]:
+    tag = module_name.replace(".", "_")
+    dag_json = tdir / f"{tag}.dag.json"
+    infp_path = tdir / f"{tag}.infp"
+    dec_json = tdir / f"{tag}.decoded.json"
+
+    env_exp = dict(os.environ)
+    env_exp["LEAN_PATH"] = lean_path
+    r_exp = subprocess.run(
+        [
+            str(lean_bin),
+            "--run",
+            str(EXPORTER),
+            "export-dag",
+            "--with-internal-deps",
+            module_name,
+            module_name,
+            str(dag_json),
+            lean_path,
+        ],
+        cwd=str(INFO_ROOT),
+        env=env_exp,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r_exp.returncode == 0, f"export-dag {module_name} failed:\n{r_exp.stderr}\n{r_exp.stdout}"
+
+    dag = json.loads(dag_json.read_text(encoding="utf-8"))
+    raw_dag_bytes = len(dag_json.read_bytes())
+    orig_sha = canonical_dag_sha256(dag).hex()
+    gz_bytes = len(gzip.compress(dag_json.read_bytes(), compresslevel=9))
+    lzma_bytes = len(lzma.compress(dag_json.read_bytes(), preset=9))
+
+    m2 = pack_dag_to_infp(dag, infp_path, INFO_BIN, raw_dag_bytes, version=INFP_VERSION_2)
+    dec_dag, dec_sha = unpack_infp_to_dag(infp_path, DECOMP_BIN)
+    assert dec_sha == orig_sha, f"SHA-256 mismatch on {module_name}"
+    assert dec_dag["stats"] == dag["stats"]
+    infp_bytes = int(m2["infp_bytes"])
+    assert infp_bytes < lzma_bytes < gz_bytes < raw_dag_bytes, (
+        f"{module_name}: .infp v2 ({infp_bytes}B) >= lzma9 ({lzma_bytes}B)"
+    )
+    dec_json.write_bytes(canonical_dag_bytes(dec_dag))
+
+    iso_lean = tdir / f"iso_{tag}"
+    (iso_lean / "Math").mkdir(parents=True, exist_ok=True)
+    for base_name in base_oleans:
+        shutil.copy2(math_lean_dir / "Math" / base_name, iso_lean / "Math" / base_name)
+    target_leaf = module_name.split(".")[-1] + ".olean"
+    assert not (iso_lean / "Math" / target_leaf).exists()
+
+    env_iso = dict(os.environ)
+    env_iso["LEAN_PATH"] = str(iso_lean)
+    r_vdag = subprocess.run(
+        [
+            str(lean_bin),
+            "--run",
+            str(EXPORTER),
+            "verify-dag",
+            str(dec_json),
+            base_modules,
+            str(iso_lean),
+        ],
+        cwd=str(INFO_ROOT),
+        env=env_iso,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r_vdag.returncode == 0 and "KERNEL PASS" in r_vdag.stdout, (
+        f"verify-dag {module_name} failed:\n{r_vdag.stdout}\n{r_vdag.stderr}"
+    )
+
+    chal_dir = tdir / f"chal_{tag}"
+    chal_dir.mkdir(parents=True, exist_ok=True)
+    chal_src = chal_dir / f"{chal_module}.lean"
+    chal_src.write_text(chal_src_text, encoding="utf-8")
+
+    env_chal = dict(os.environ)
+    env_chal["LEAN_PATH"] = f"{chal_dir}:{iso_lean}"
+    c_ok = subprocess.run(
+        [str(lean_bin), f"--root={chal_dir}", "-o", str(chal_dir / f"{chal_module}.olean"), str(chal_src)],
+        env=env_chal,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert c_ok.returncode == 0, c_ok.stderr
+
+    contract_ok = tdir / f"contract_ok_{tag}.json"
+    contract_ok.write_text(
+        json.dumps(
+            {
+                "challenge_module": chal_module,
+                "theorem_names": list(theorem_names),
+                "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+                "forbidden_imports": list(forbidden_imports),
+            }
+        ),
+        encoding="utf-8",
+    )
+    res_contract = verify_infp_contract(
+        infp_path=infp_path,
+        contract_path=contract_ok,
+        base_modules=base_modules,
+        search_paths=[str(iso_lean), str(chal_dir)],
+        challenge_source=chal_src,
+        decomp_bin=DECOMP_BIN,
+        lean_bin=lean_bin,
+    )
+    assert "CONTRACT PASS" in res_contract["output"], res_contract
+
+    bad_mod = f"{chal_module}Bad"
+    bad_src = chal_dir / f"{bad_mod}.lean"
+    bad_src.write_text(chal_src_text.replace(tamper_old, tamper_new), encoding="utf-8")
+    c_bad = subprocess.run(
+        [str(lean_bin), f"--root={chal_dir}", "-o", str(chal_dir / f"{bad_mod}.olean"), str(bad_src)],
+        env=env_chal,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert c_bad.returncode == 0, c_bad.stderr
+
+    contract_bad = tdir / f"contract_bad_{tag}.json"
+    contract_bad.write_text(
+        json.dumps(
+            {
+                "challenge_module": bad_mod,
+                "theorem_names": list(theorem_names),
+                "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
+            }
+        ),
+        encoding="utf-8",
+    )
+    tamper_rejected = False
+    try:
+        verify_infp_contract(
+            infp_path=infp_path,
+            contract_path=contract_bad,
+            base_modules=base_modules,
+            search_paths=[str(iso_lean), str(chal_dir)],
+            challenge_source=bad_src,
+            decomp_bin=DECOMP_BIN,
+            lean_bin=lean_bin,
+        )
+    except RuntimeError:
+        tamper_rejected = True
+    assert tamper_rejected, f"Tampered Challenge on {module_name} was not rejected!"
+
+    return {
+        "module": module_name,
+        "dag_json_bytes": raw_dag_bytes,
+        "gzip9_bytes": gz_bytes,
+        "lzma9_bytes": lzma_bytes,
+        "infp_v2_bytes": infp_bytes,
+        "sha256": orig_sha,
+        "hot_macros": m2.get("hot_macro_count"),
+        "verify_dag": r_vdag.stdout.strip(),
+        "verify_contract": res_contract["output"],
+    }
+
+
 def main() -> int:
     assert INFO_BIN.is_file(), f"Missing {INFO_BIN}; build INFO first (`make -C ../INFO all`)."
     assert DECOMP_BIN.is_file(), f"Missing {DECOMP_BIN}; build INFO first."
@@ -70,7 +242,7 @@ def main() -> int:
     olean_bytes = sum(p.stat().st_size for p in olean_files)
     raw_src_bytes = sum(p.stat().st_size for p in src_files)
 
-    # 1. Full MATH tower audit via INFO proof-DAG distiller
+    # 1. Full 7-pillar MATH tower audit via INFO proof-DAG distiller
     distill_res = distill_module(
         module="Math.Theory",
         prefix="Math",
@@ -84,214 +256,99 @@ def main() -> int:
     assert len(dead_fields) == 0, f"Dead struct fields found: {dead_fields}"
     assert len(unused_hyps) == 0, f"Unused hypotheses found: {unused_hyps}"
 
-    # 2. Export Math.Manifold kernel Proof-DAG -> .infp v2 -> info_decomp -> SHA-256 + isolated replay
     with tempfile.TemporaryDirectory(prefix="math_mdl_distill_") as td:
         tdir = Path(td)
-        dag_json = tdir / "Math.Manifold.dag.json"
-        infp_path = tdir / "Math.Manifold.infp"
-        dec_json = tdir / "Math.Manifold.decoded.json"
-
-        env_exp = dict(os.environ)
-        env_exp["LEAN_PATH"] = lean_path
-        r_exp = subprocess.run(
-            [
-                str(lean_bin),
-                "--run",
-                str(EXPORTER),
-                "export-dag",
-                "--with-internal-deps",
-                "Math.Manifold",
-                "Math.Manifold",
-                str(dag_json),
-                lean_path,
-            ],
-            cwd=str(INFO_ROOT),
-            env=env_exp,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert r_exp.returncode == 0, f"export-dag failed:\n{r_exp.stderr}\n{r_exp.stdout}"
-
-        dag = json.loads(dag_json.read_text(encoding="utf-8"))
-        raw_dag_bytes = len(dag_json.read_bytes())
-        orig_sha = canonical_dag_sha256(dag).hex()
-        gz_bytes = len(gzip.compress(dag_json.read_bytes(), compresslevel=9))
-        lzma_bytes = len(lzma.compress(dag_json.read_bytes(), preset=9))
-
-        m2 = pack_dag_to_infp(dag, infp_path, INFO_BIN, raw_dag_bytes, version=INFP_VERSION_2)
-        dec_dag, dec_sha = unpack_infp_to_dag(infp_path, DECOMP_BIN)
-        assert dec_sha == orig_sha, "SHA-256 mismatch after .infp v2 decode"
-        assert dec_dag["stats"] == dag["stats"]
-        infp_bytes = int(m2["infp_bytes"])
-        assert infp_bytes < lzma_bytes < gz_bytes < raw_dag_bytes, (
-            f".infp v2 ({infp_bytes}B) did not beat lzma9 ({lzma_bytes}B) < gz9 ({gz_bytes}B)"
-        )
-        dec_json.write_bytes(canonical_dag_bytes(dec_dag))
-
-        # 3a. Isolated verify-dag (Math/Manifold.olean physically ABSENT!)
-        iso_lean = tdir / "iso_lean"
-        (iso_lean / "Math").mkdir(parents=True, exist_ok=True)
-        for base_name in ("Algebra.olean", "Lattice.olean", "Homology.olean"):
-            shutil.copy2(math_lean_dir / "Math" / base_name, iso_lean / "Math" / base_name)
-        assert not (iso_lean / "Math" / "Manifold.olean").exists()
-
-        env_iso = dict(os.environ)
-        env_iso["LEAN_PATH"] = str(iso_lean)
-        r_vdag = subprocess.run(
-            [
-                str(lean_bin),
-                "--run",
-                str(EXPORTER),
-                "verify-dag",
-                str(dec_json),
-                "Math.Lattice,Math.Homology",
-                str(iso_lean),
-            ],
-            cwd=str(INFO_ROOT),
-            env=env_iso,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert r_vdag.returncode == 0 and "KERNEL PASS" in r_vdag.stdout, (
-            f"verify-dag failed:\n{r_vdag.stdout}\n{r_vdag.stderr}"
-        )
-
-        # 3b. Isolated Challenge verify-contract + tamper rejection test
-        chal_dir = tdir / "challenge"
-        chal_dir.mkdir(parents=True, exist_ok=True)
-        chal_src = chal_dir / "ChallengeMath.lean"
-        chal_src.write_text(
-            "namespace Math.Manifold\n"
-            "theorem markov_dim_ge4_undecidable_reduction\n"
-            "    {GroupPres Manifold4 : Type}\n"
-            "    (IsTriv : GroupPres -> Prop)\n"
-            "    (Homeo : Manifold4 -> Prop)\n"
-            "    (realize : GroupPres -> Manifold4)\n"
-            "    (hNoGroupAlg : ¬ ∃ decG : GroupPres -> Bool, ∀ g, decG g = true ↔ IsTriv g)\n"
-            "    (hFaithful : ∀ g, Homeo (realize g) ↔ IsTriv g) :\n"
-            "    ¬ ∃ decM : Manifold4 -> Bool, ∀ m, decM m = true ↔ Homeo m := by\n"
-            "  sorry\n"
-            "\n"
-            "theorem mdl_classification_dominance (overhead invBits triangBits m : Nat)\n"
-            "    (hInv : invBits < triangBits)\n"
-            "    (hAmort : overhead + m * invBits < m * triangBits) :\n"
-            "    ∀ n, m ≤ n -> overhead + n * invBits < n * triangBits := by\n"
-            "  sorry\n"
-            "end Math.Manifold\n",
-            encoding="utf-8",
-        )
-        c_ok = subprocess.run(
-            [str(lean_bin), f"--root={chal_dir}", "-o", str(chal_dir / "ChallengeMath.olean"), str(chal_src)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert c_ok.returncode == 0, c_ok.stderr
-
-        contract_ok = tdir / "contract_ok.json"
-        contract_ok.write_text(
-            json.dumps(
-                {
-                    "challenge_module": "ChallengeMath",
-                    "theorem_names": [
-                        "Math.Manifold.markov_dim_ge4_undecidable_reduction",
-                        "Math.Manifold.mdl_classification_dominance",
-                    ],
-                    "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
-                    "forbidden_imports": ["Math.Manifold", "Math.Theory"],
-                }
-            ),
-            encoding="utf-8",
-        )
-        res_contract = verify_infp_contract(
-            infp_path=infp_path,
-            contract_path=contract_ok,
-            base_modules="Math.Lattice,Math.Homology",
-            search_paths=[str(iso_lean), str(chal_dir)],
-            challenge_source=chal_src,
-            decomp_bin=DECOMP_BIN,
+        rep_manifold = run_isolated_module_replay(
+            tdir=tdir,
             lean_bin=lean_bin,
-        )
-        assert "CONTRACT PASS" in res_contract["output"], res_contract
-
-        # Negative test: weaken `<` to `<=` in Challenge statement -> must fail!
-        bad_src = chal_dir / "ChallengeBad.lean"
-        bad_src.write_text(
-            chal_src.read_text(encoding="utf-8").replace(
-                "overhead + n * invBits < n * triangBits",
-                "overhead + n * invBits ≤ n * triangBits",
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.Manifold",
+            base_oleans=("Algebra.olean", "Lattice.olean", "Homology.olean"),
+            base_modules="Math.Lattice,Math.Homology",
+            chal_module="ChallengeManifold",
+            chal_src_text=(
+                "namespace Math.Manifold\n"
+                "theorem markov_dim_ge4_undecidable_reduction\n"
+                "    {GroupPres Manifold4 : Type}\n"
+                "    (IsTriv : GroupPres -> Prop)\n"
+                "    (Homeo : Manifold4 -> Prop)\n"
+                "    (realize : GroupPres -> Manifold4)\n"
+                "    (hNoGroupAlg : ¬ ∃ decG : GroupPres -> Bool, ∀ g, decG g = true ↔ IsTriv g)\n"
+                "    (hFaithful : ∀ g, Homeo (realize g) ↔ IsTriv g) :\n"
+                "    ¬ ∃ decM : Manifold4 -> Bool, ∀ m, decM m = true ↔ Homeo m := by\n"
+                "  sorry\n"
+                "\n"
+                "theorem mdl_classification_dominance (overhead invBits triangBits m : Nat)\n"
+                "    (hInv : invBits < triangBits)\n"
+                "    (hAmort : overhead + m * invBits < m * triangBits) :\n"
+                "    ∀ n, m ≤ n -> overhead + n * invBits < n * triangBits := by\n"
+                "  sorry\n"
+                "end Math.Manifold\n"
             ),
-            encoding="utf-8",
-        )
-        c_bad = subprocess.run(
-            [str(lean_bin), f"--root={chal_dir}", "-o", str(chal_dir / "ChallengeBad.olean"), str(bad_src)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert c_bad.returncode == 0, c_bad.stderr
-        contract_bad = tdir / "contract_bad.json"
-        contract_bad.write_text(
-            json.dumps(
-                {
-                    "challenge_module": "ChallengeBad",
-                    "theorem_names": [
-                        "Math.Manifold.markov_dim_ge4_undecidable_reduction",
-                        "Math.Manifold.mdl_classification_dominance",
-                    ],
-                    "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"],
-                }
+            tamper_old="overhead + n * invBits < n * triangBits",
+            tamper_new="overhead + n * invBits ≤ n * triangBits",
+            theorem_names=(
+                "Math.Manifold.markov_dim_ge4_undecidable_reduction",
+                "Math.Manifold.mdl_classification_dominance",
             ),
-            encoding="utf-8",
+            forbidden_imports=("Math.Manifold", "Math.Theory"),
         )
-        tamper_rejected = False
-        try:
-            verify_infp_contract(
-                infp_path=infp_path,
-                contract_path=contract_bad,
-                base_modules="Math.Lattice,Math.Homology",
-                search_paths=[str(iso_lean), str(chal_dir)],
-                challenge_source=bad_src,
-                decomp_bin=DECOMP_BIN,
-                lean_bin=lean_bin,
-            )
-        except RuntimeError:
-            tamper_rejected = True
-        assert tamper_rejected, "Tampered Challenge statement (< -> <=) was not rejected!"
 
-    src_info = distill_res.get("source_mdl", {})
+        rep_complexity = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.Complexity",
+            base_oleans=(
+                "Algebra.olean",
+                "Lattice.olean",
+                "Homology.olean",
+                "Manifold.olean",
+                "Knot3D.olean",
+                "LieAlgebra.olean",
+            ),
+            base_modules="Math.Algebra,Math.Lattice,Math.Homology,Math.Manifold,Math.Knot3D,Math.LieAlgebra",
+            chal_module="ChallengeComplexity",
+            chal_src_text=(
+                "namespace Math.Complexity\n"
+                "theorem strassen_7_beats_naive_8 (k : Nat) (hk : 1 ≤ k) :\n"
+                "    (7 : Nat) ^ k < 8 ^ k := by\n"
+                "  sorry\n"
+                "end Math.Complexity\n"
+            ),
+            tamper_old="(7 : Nat) ^ k < 8 ^ k",
+            tamper_new="(7 : Nat) ^ k ≤ 8 ^ k",
+            theorem_names=("Math.Complexity.strassen_7_beats_naive_8",),
+            forbidden_imports=("Math.Complexity", "Math.Theory"),
+        )
+
     summary: Dict[str, Any] = {
         "module": "Math.Theory",
-        "decls_live": distill_res.get("live_decls"),
-        "decls_dead": distill_res.get("dead_decls_count"),
         "dead_fields": dead_fields,
         "unused_hyps": unused_hyps,
         "tree_nodes": distill_res.get("total_tree_nodes"),
         "dag_nodes": distill_res.get("total_dag_nodes"),
         "raw_src_bytes": raw_src_bytes,
         "olean_bytes": olean_bytes,
-        "manifold_dag_json_bytes": raw_dag_bytes,
-        "manifold_gzip9_bytes": gz_bytes,
-        "manifold_lzma9_bytes": lzma_bytes,
-        "manifold_infp_v2_bytes": infp_bytes,
-        "manifold_sha256": orig_sha,
-        "hot_macros": m2.get("hot_macro_count"),
-        "verify_dag": r_vdag.stdout.strip(),
-        "verify_contract": res_contract["output"],
-        "source_mdl": src_info,
+        "replays": [rep_manifold, rep_complexity],
     }
     out_path = MATH_ROOT / "build" / "math_mdl_distill.json"
     out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
     print(
-        f"[MATH-Distill] PASS | dead_fields=0 unused_hyps=0 | .olean={olean_bytes}B "
-        f"| Math.Manifold: json={raw_dag_bytes}B lzma9={lzma_bytes}B gz9={gz_bytes}B -> "
-        f".infp v2={infp_bytes}B (SHA256={orig_sha[:12]}..)"
+        f"[MATH-Distill] PASS | dead_fields=0 unused_hyps=0 | .olean={olean_bytes}B | "
+        f"tree={summary['tree_nodes']} -> dag={summary['dag_nodes']}"
     )
-    print(f"  {r_vdag.stdout.strip()}")
-    print(f"  {res_contract['output']} | Tamper (< -> <=) REJECTED")
+    for rep in (rep_manifold, rep_complexity):
+        print(
+            f"  {rep['module']:<16} json={rep['dag_json_bytes']:>6}B lzma9={rep['lzma9_bytes']:>5}B "
+            f"gz9={rep['gzip9_bytes']:>5}B -> .infp v2={rep['infp_v2_bytes']:>5}B "
+            f"(SHA256={rep['sha256'][:12]}..)"
+        )
+        print(f"    {rep['verify_dag']}")
+        print(f"    {rep['verify_contract']} | Tamper (< -> <=) REJECTED")
     return 0
 
 
