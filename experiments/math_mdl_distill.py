@@ -324,6 +324,37 @@ def main() -> int:
             forbidden_imports=("Math.Complexity", "Math.Theory"),
         )
 
+        rep_proof_complexity = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.ProofComplexity",
+            base_oleans=(
+                "Algebra.olean",
+                "Lattice.olean",
+                "Homology.olean",
+                "Manifold.olean",
+                "Knot3D.olean",
+                "LieAlgebra.olean",
+                "Complexity.olean",
+            ),
+            base_modules="Math.Algebra,Math.Lattice,Math.Homology,Math.Manifold,Math.Knot3D,Math.LieAlgebra,Math.Complexity",
+            chal_module="ChallengeProofComplexity",
+            chal_src_text=(
+                "namespace Math.ProofComplexity\n"
+                "theorem shannon_counting_barrier (n L : Nat) (hbound : 2 ^ L - 1 < 2 ^ (2 ^ n))\n"
+                "    (interp : List Bool → (Fin (2 ^ n) → Bool)) :\n"
+                "    ∃ f : Fin (2 ^ n) → Bool, ∀ d : List Bool, d.length < L → interp d ≠ f := by\n"
+                "  sorry\n"
+                "end Math.ProofComplexity\n"
+            ),
+            tamper_old="2 ^ L - 1 < 2 ^ (2 ^ n)",
+            tamper_new="2 ^ L - 1 ≤ 2 ^ (2 ^ n)",
+            theorem_names=("Math.ProofComplexity.shannon_counting_barrier",),
+            forbidden_imports=("Math.ProofComplexity", "Math.Theory"),
+        )
+
     summary: Dict[str, Any] = {
         "module": "Math.Theory",
         "dead_fields": dead_fields,
@@ -332,7 +363,7 @@ def main() -> int:
         "dag_nodes": distill_res.get("total_dag_nodes"),
         "raw_src_bytes": raw_src_bytes,
         "olean_bytes": olean_bytes,
-        "replays": [rep_manifold, rep_complexity],
+        "replays": [rep_manifold, rep_complexity, rep_proof_complexity],
     }
     out_path = MATH_ROOT / "build" / "math_mdl_distill.json"
     out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -341,7 +372,7 @@ def main() -> int:
         f"[MATH-Distill] PASS | dead_fields=0 unused_hyps=0 | .olean={olean_bytes}B | "
         f"tree={summary['tree_nodes']} -> dag={summary['dag_nodes']}"
     )
-    for rep in (rep_manifold, rep_complexity):
+    for rep in (rep_manifold, rep_complexity, rep_proof_complexity):
         print(
             f"  {rep['module']:<16} json={rep['dag_json_bytes']:>6}B lzma9={rep['lzma9_bytes']:>5}B "
             f"gz9={rep['gzip9_bytes']:>5}B -> .infp v2={rep['infp_v2_bytes']:>5}B "
