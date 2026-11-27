@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# MATH v1.4.0 — Atlas of Classification & Complexity Boundaries (Lean 4 + Ring-0 C17)
+# MATH v1.5.0 — Atlas of Classification & Complexity Boundaries (Lean 4 + Ring-0 C17)
 
 FLOW_DIR ?= ../FLOW
 INFO_DIR ?= ../INFO
@@ -41,6 +41,7 @@ OLEANS := \
 	build/lean/Math/MillenniumAndPrimes.olean \
 	build/lean/Math/FiniteForm.olean \
 	build/lean/Math/AdditiveSpectrum.olean \
+	build/lean/Math/BooleanComplexity.olean \
 	build/lean/Math/Theory.olean \
 	build/lean/Math.olean
 
@@ -109,7 +110,11 @@ build/lean/Math/AdditiveSpectrum.olean: Math/AdditiveSpectrum.lean build/lean/Ma
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
-build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean
+build/lean/Math/BooleanComplexity.olean: Math/BooleanComplexity.lean build/lean/Math/AdditiveSpectrum.olean
+	@mkdir -p build/lean/Math
+	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
+
+build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/BooleanComplexity.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
@@ -133,17 +138,17 @@ fmt:
 	$(CLANG_FORMAT) -i $(C_HEADERS) $(C_SOURCES)
 
 gate0: lean
-	@echo "[Gate 0] Lean 4 pure-Init 14-pillar tower, leanchecker & schema check"
+	@echo "[Gate 0] Lean 4 pure-Init 15-pillar tower, leanchecker & schema check"
 	@$(PYTHON) -c 'import re, sys, pathlib; \
 	bad = [str(p) for p in [*pathlib.Path("Math").glob("*.lean"), pathlib.Path("Math.lean")] if re.search(r"\b(sorry|axiom|sorryAx)\b", re.sub(r"/-.*?-/", " ", re.sub(r"--[^\n]*", " ", p.read_text(encoding="utf-8")), flags=re.S))]; \
 	assert not bad, f"Forbidden sorry/axiom in {bad}"'
-	@for mod in Math.Algebra Math.Lattice Math.Homology Math.Manifold Math.Knot3D Math.LieAlgebra Math.Complexity Math.ProofComplexity Math.Combinatorics Math.CryptoFoundations Math.ComplexityFrontiers Math.MillenniumAndPrimes Math.FiniteForm Math.AdditiveSpectrum Math.Theory Math; do \
+	@for mod in Math.Algebra Math.Lattice Math.Homology Math.Manifold Math.Knot3D Math.LieAlgebra Math.Complexity Math.ProofComplexity Math.Combinatorics Math.CryptoFoundations Math.ComplexityFrontiers Math.MillenniumAndPrimes Math.FiniteForm Math.AdditiveSpectrum Math.BooleanComplexity Math.Theory Math; do \
 		LEAN_PATH="$(LEAN_SEARCH)" $(LEANCHECKER) "$$mod" || exit 1; \
 	done
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) --run Math.lean emit-schema build/math_schema_abi.check.h
 	cmp -s $(SCHEMA_HDR) build/math_schema_abi.check.h
 	@rm -f build/math_schema_abi.check.h
-	@echo "[Gate 0] PASS (0 sorry, 0 axioms, 16 modules leanchecked, schema bit-exact)"
+	@echo "[Gate 0] PASS (0 sorry, 0 axioms, 17 modules leanchecked, schema bit-exact)"
 
 gate1: $(SCHEMA_HDR)
 	@echo "[Gate 1] clang-format & clang-tidy static analysis"
