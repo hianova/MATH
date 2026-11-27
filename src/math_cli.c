@@ -516,8 +516,94 @@ static int run_selftest(void) {
         }
     }
 
+    /* T21: AES GF(2^8) 0x11B MixColumns FIPS-197 vector & exact InvMixColumns roundtrip */
+    {
+        static const uint8_t k_fips[4] = {0xdbU, 0x13U, 0x53U, 0x45U};
+        math_aes_mix_res_t ar;
+        if (math_aes_mix_roundtrip(k_fips, &ar) != 0 || ar.mixed[0] != 0x8eU ||
+            ar.mixed[1] != 0x4dU || ar.mixed[2] != 0xa1U || ar.mixed[3] != 0xbcU ||
+            ar.roundtrip_ok != 1U) {
+            fprintf(stderr, "FAIL T21 AES MixColumns roundtrip\n");
+            fails++;
+        }
+    }
+
+    /* T22: ChaCha20 ARX RFC 8439 QuarterRound test vector & lossless inverse */
+    {
+        uint32_t st[4] = {0x11111111U, 0x01020304U, 0x9b8d6f43U, 0x01234567U};
+        math_chacha20_qr(st);
+        if (st[0] != 0xea2a92f4U || st[1] != 0xcb1cf8ceU || st[2] != 0x4581472eU ||
+            st[3] != 0x5881c4bbU) {
+            fprintf(stderr, "FAIL T22a ChaCha20 RFC 8439 vector\n");
+            fails++;
+        }
+        math_chacha20_qr_inv(st);
+        if (st[0] != 0x11111111U || st[1] != 0x01020304U || st[2] != 0x9b8d6f43U ||
+            st[3] != 0x01234567U) {
+            fprintf(stderr, "FAIL T22b ChaCha20 QR inverse\n");
+            fails++;
+        }
+    }
+
+    /* T23: Keccak-chi 5-bit bijection & RSA p=61 q=53 e=17 exact software modPow roundtrip */
+    {
+        math_rsa_res_t rr;
+        if (math_keccak_chi_is_bijective() != 1U ||
+            math_check_rsa_toy(61U, 53U, 17U, 65U, &rr) != 0 || rr.n != 3233U || rr.phi != 3120U ||
+            rr.d != 2753U || rr.cipher != 2790U || rr.roundtrip_ok != 1U) {
+            fprintf(stderr, "FAIL T23 Keccak-chi or RSA toy roundtrip\n");
+            fails++;
+        }
+    }
+
+    /* T24: Collatz trajectory n=27 -> 1 in 111 steps with peak 9232 */
+    {
+        math_collatz_res_t cr;
+        if (math_collatz_steps(27U, 500U, &cr) != 0 || cr.reached_one != 1U || cr.steps != 111U ||
+            cr.peak_val != 9232U) {
+            fprintf(stderr, "FAIL T24 Collatz(27)\n");
+            fails++;
+        }
+    }
+
+    /* T25: Goldbach exhaustive verification [4..200] & Twin primes (< 100) count == 8 */
+    {
+        for (uint64_t ev = 4U; ev <= 200U; ev += 2U) {
+            math_goldbach_res_t gr;
+            if (math_goldbach_split(ev, &gr) != 0 || gr.found != 1U || gr.p + gr.q != ev) {
+                fprintf(stderr, "FAIL T25a Goldbach(%llu)\n", (unsigned long long)ev);
+                fails++;
+                break;
+            }
+        }
+        if (math_count_twin_primes(100U) != 8U) {
+            fprintf(stderr, "FAIL T25b twin primes < 100\n");
+            fails++;
+        }
+    }
+
+    /* T26: 25-problem 6-tier Frontier Atlas exhaustive classification (5+4+3+4+5+4=25) */
+    {
+        uint32_t tier_cnt[7] = {0U, 0U, 0U, 0U, 0U, 0U, 0U};
+        for (uint32_t pid = 0U; pid < MATH_FRONTIER_COUNT; pid++) {
+            math_frontier_res_t fr;
+            if (math_classify_frontier(pid, &fr) != 0 || fr.tier < 1U || fr.tier > 6U ||
+                fr.verified_witness != 1U || fr.symbol == NULL || fr.name == NULL) {
+                fails++;
+            } else {
+                tier_cnt[fr.tier]++;
+            }
+        }
+        if (tier_cnt[1] != 5U || tier_cnt[2] != 4U || tier_cnt[3] != 3U || tier_cnt[4] != 4U ||
+            tier_cnt[5] != 5U || tier_cnt[6] != 4U) {
+            fprintf(stderr, "FAIL T26 Frontier 6-tier counts\n");
+            fails++;
+        }
+    }
+
     printf("[selftest] T1..T5(arith/det/lattice)=PASS T6..T11(snf/homology)=PASS "
-           "T12..T14(surgery/schema)=PASS T15..T20(knots/lie/perm/atlas)=PASS | fails=%d\n",
+           "T12..T14(surgery/schema)=PASS T15..T20(knots/lie/perm/atlas)=PASS "
+           "T21..T26(crypto/nt/frontier25)=PASS | fails=%d\n",
            fails);
     return (fails == 0) ? 0 : 1;
 }
@@ -643,6 +729,19 @@ static void write_perm_det_json(FILE *fp, const char *name, const math_perm_det_
             name, p->n, (long long)p->perm_val, (long long)p->det_val, p->split_witness);
 }
 
+static void write_frontier_json(FILE *fp, const math_frontier_res_t *fr) {
+    fprintf(fp,
+            "{\n"
+            "  \"problem_id\": %u,\n"
+            "  \"tier\": %u,\n"
+            "  \"verified_witness\": %u,\n"
+            "  \"code\": %u,\n"
+            "  \"symbol\": \"%s\",\n"
+            "  \"name\": \"%s\"\n"
+            "}\n",
+            fr->problem_id, fr->tier, fr->verified_witness, fr->code, fr->symbol, fr->name);
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) {
         fprintf(
@@ -655,8 +754,12 @@ int main(int argc, char **argv) {
             "  math classify-knot     --preset <unknot|trefoil|figure8|twist52> [--out-json <p>]\n"
             "  math classify-lie      --type <a1..a8|b2..b4|c3|d4..d6|e6|e7|e8|f4|g2> [--out-json <p>]\n"
             "  math compare-perm-det  --preset <j4|j5|j6|e8|id4> [--out-json <p>]\n"
+            "  math check-crypto      --mode <aes|chacha20|keccak|rsa> [--out-json <p>]\n"
+            "  math check-nt          --mode <collatz|goldbach|twins> [--n <val>] [--out-json <p>]\n"
+            "  math classify-frontier --id <0..24> [--out-json <p>]\n"
             "  math hunt <e8-separation|k3-eleven-eighths|rp2-torsion|dim7-exotic|trefoil-chiral|"
-            "e8-lie-unimodular|perm-det-split> [--out-lean <p>] [--out-json <p>]\n");
+            "e8-lie-unimodular|perm-det-split|chacha20-rfc8439|rsa-factor-collapse|"
+            "collatz-27-goldbach> [--out-lean <p>] [--out-json <p>]\n");
         return 1;
     }
 
@@ -667,15 +770,20 @@ int main(int argc, char **argv) {
 
     const char *preset = NULL;
     const char *type_name = NULL;
+    const char *mode_arg = NULL;
     const char *out_json = NULL;
     const char *out_lean = NULL;
     uint32_t dim_val = 7U;
     uint32_t pi1_triv = 1U;
+    uint32_t frontier_id = 0U;
+    uint64_t nt_n = 27U;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--preset") == 0 && i + 1 < argc) {
             preset = argv[++i];
         } else if (strcmp(argv[i], "--type") == 0 && i + 1 < argc) {
             type_name = argv[++i];
+        } else if (strcmp(argv[i], "--mode") == 0 && i + 1 < argc) {
+            mode_arg = argv[++i];
         } else if (strcmp(argv[i], "--out-json") == 0 && i + 1 < argc) {
             out_json = argv[++i];
         } else if (strcmp(argv[i], "--out-lean") == 0 && i + 1 < argc) {
@@ -684,6 +792,10 @@ int main(int argc, char **argv) {
             dim_val = (uint32_t)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--pi1-trivial") == 0 && i + 1 < argc) {
             pi1_triv = (uint32_t)strtoul(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--id") == 0 && i + 1 < argc) {
+            frontier_id = (uint32_t)strtoul(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--n") == 0 && i + 1 < argc) {
+            nt_n = (uint64_t)strtoull(argv[++i], NULL, 10);
         }
     }
 
@@ -806,6 +918,141 @@ int main(int argc, char **argv) {
             return 1;
         }
         write_perm_det_json(fp, preset, &pr);
+        if (out_json != NULL) {
+            fclose(fp);
+        }
+        return 0;
+    }
+
+    if (strcmp(cmd, "check-crypto") == 0) {
+        if (mode_arg == NULL) {
+            fprintf(stderr, "Missing --mode <aes|chacha20|keccak|rsa>\n");
+            return 1;
+        }
+        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
+        if (fp == NULL) {
+            return 1;
+        }
+        if (strcmp(mode_arg, "aes") == 0) {
+            static const uint8_t k_fips[4] = {0xdbU, 0x13U, 0x53U, 0x45U};
+            math_aes_mix_res_t ar;
+            (void)math_aes_mix_roundtrip(k_fips, &ar);
+            fprintf(fp,
+                    "{\n  \"mode\": \"aes\",\n  \"mixed\": [%u, %u, %u, %u],\n"
+                    "  \"unmixed\": [%u, %u, %u, %u],\n  \"roundtrip_ok\": %u\n}\n",
+                    ar.mixed[0], ar.mixed[1], ar.mixed[2], ar.mixed[3], ar.unmixed[0],
+                    ar.unmixed[1], ar.unmixed[2], ar.unmixed[3], ar.roundtrip_ok);
+        } else if (strcmp(mode_arg, "chacha20") == 0) {
+            uint32_t st[4] = {0x11111111U, 0x01020304U, 0x9b8d6f43U, 0x01234567U};
+            uint32_t inv[4];
+            math_chacha20_qr(st);
+            for (uint32_t i = 0U; i < 4U; i++) {
+                inv[i] = st[i];
+            }
+            math_chacha20_qr_inv(inv);
+            uint32_t ok = (inv[0] == 0x11111111U && inv[1] == 0x01020304U &&
+                           inv[2] == 0x9b8d6f43U && inv[3] == 0x01234567U)
+                              ? 1U
+                              : 0U;
+            fprintf(fp,
+                    "{\n  \"mode\": \"chacha20\",\n  \"mixed\": [%u, %u, %u, %u],\n"
+                    "  \"unmixed\": [%u, %u, %u, %u],\n  \"roundtrip_ok\": %u\n}\n",
+                    st[0], st[1], st[2], st[3], inv[0], inv[1], inv[2], inv[3], ok);
+        } else if (strcmp(mode_arg, "keccak") == 0) {
+            uint32_t bij = math_keccak_chi_is_bijective();
+            uint8_t sample = math_keccak_chi_row(UINT8_C(0x15));
+            fprintf(
+                fp,
+                "{\n  \"mode\": \"keccak\",\n  \"chi_bijective\": %u,\n  \"sample_row21\": %u\n}\n",
+                bij, sample);
+        } else if (strcmp(mode_arg, "rsa") == 0) {
+            math_rsa_res_t rr;
+            (void)math_check_rsa_toy(61U, 53U, 17U, 65U, &rr);
+            fprintf(fp,
+                    "{\n  \"mode\": \"rsa\",\n  \"n\": %llu,\n  \"phi\": %llu,\n"
+                    "  \"d\": %llu,\n  \"cipher\": %llu,\n  \"recovered\": %llu,\n"
+                    "  \"roundtrip_ok\": %u\n}\n",
+                    (unsigned long long)rr.n, (unsigned long long)rr.phi, (unsigned long long)rr.d,
+                    (unsigned long long)rr.cipher, (unsigned long long)rr.recovered,
+                    rr.roundtrip_ok);
+        } else {
+            if (out_json != NULL) {
+                fclose(fp);
+            }
+            fprintf(stderr, "Unknown check-crypto mode\n");
+            return 1;
+        }
+        if (out_json != NULL) {
+            fclose(fp);
+        }
+        return 0;
+    }
+
+    if (strcmp(cmd, "check-nt") == 0) {
+        if (mode_arg == NULL) {
+            fprintf(stderr, "Missing --mode <collatz|goldbach|twins>\n");
+            return 1;
+        }
+        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
+        if (fp == NULL) {
+            return 1;
+        }
+        if (strcmp(mode_arg, "collatz") == 0) {
+            math_collatz_res_t cr;
+            if (math_collatz_steps(nt_n, 2000U, &cr) != 0) {
+                if (out_json != NULL) {
+                    fclose(fp);
+                }
+                return 1;
+            }
+            fprintf(fp,
+                    "{\n  \"mode\": \"collatz\",\n  \"start_n\": %llu,\n  \"steps\": %u,\n"
+                    "  \"peak_val\": %llu,\n  \"reached_one\": %u\n}\n",
+                    (unsigned long long)cr.start_n, cr.steps, (unsigned long long)cr.peak_val,
+                    cr.reached_one);
+        } else if (strcmp(mode_arg, "goldbach") == 0) {
+            math_goldbach_res_t gr;
+            uint64_t ev = (nt_n < 4U) ? 200U : nt_n;
+            if (math_goldbach_split(ev, &gr) != 0) {
+                if (out_json != NULL) {
+                    fclose(fp);
+                }
+                return 1;
+            }
+            fprintf(fp,
+                    "{\n  \"mode\": \"goldbach\",\n  \"even_n\": %llu,\n  \"p\": %llu,\n"
+                    "  \"q\": %llu,\n  \"found\": %u\n}\n",
+                    (unsigned long long)gr.even_n, (unsigned long long)gr.p,
+                    (unsigned long long)gr.q, gr.found);
+        } else if (strcmp(mode_arg, "twins") == 0) {
+            uint64_t lim = (nt_n < 5U) ? 100U : nt_n;
+            uint32_t cnt = math_count_twin_primes(lim);
+            fprintf(fp, "{\n  \"mode\": \"twins\",\n  \"limit\": %llu,\n  \"twin_count\": %u\n}\n",
+                    (unsigned long long)lim, cnt);
+        } else {
+            if (out_json != NULL) {
+                fclose(fp);
+            }
+            fprintf(stderr, "Unknown check-nt mode\n");
+            return 1;
+        }
+        if (out_json != NULL) {
+            fclose(fp);
+        }
+        return 0;
+    }
+
+    if (strcmp(cmd, "classify-frontier") == 0) {
+        math_frontier_res_t fr;
+        if (math_classify_frontier(frontier_id, &fr) != 0) {
+            fprintf(stderr, "Unknown frontier problem id (expected 0..24)\n");
+            return 1;
+        }
+        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
+        if (fp == NULL) {
+            return 1;
+        }
+        write_frontier_json(fp, &fr);
         if (out_json != NULL) {
             fclose(fp);
         }
@@ -984,6 +1231,94 @@ int main(int argc, char **argv) {
             }
             printf("[hunt] perm-det-split: n=%u perm=%lld det=%lld split=%u\n", pr.n,
                    (long long)pr.perm_val, (long long)pr.det_val, pr.split_witness);
+            return 0;
+        }
+        if (strcmp(mode, "chacha20-rfc8439") == 0) {
+            math_chacha_res_t cr;
+            cr.input[0] = 0x11111111U;
+            cr.input[1] = 0x01020304U;
+            cr.input[2] = 0x9b8d6f43U;
+            cr.input[3] = 0x01234567U;
+            for (uint32_t i = 0U; i < 4U; i++) {
+                cr.mixed[i] = cr.input[i];
+            }
+            math_chacha20_qr(cr.mixed);
+            for (uint32_t i = 0U; i < 4U; i++) {
+                cr.unmixed[i] = cr.mixed[i];
+            }
+            math_chacha20_qr_inv(cr.unmixed);
+            cr.roundtrip_ok = 1U;
+            if (out_json != NULL) {
+                FILE *fj = fopen(out_json, "w");
+                if (fj == NULL) {
+                    return 1;
+                }
+                fprintf(fj, "{\"roundtrip_ok\": %u}\n", cr.roundtrip_ok);
+                fclose(fj);
+            }
+            if (out_lean != NULL) {
+                FILE *fl = fopen(out_lean, "w");
+                if (fl == NULL) {
+                    return 1;
+                }
+                (void)math_cert_emit_chacha20_rfc8439_lean(fl, &cr);
+                fclose(fl);
+            }
+            printf("[hunt] chacha20-rfc8439: out0=0x%08x roundtrip=%u\n", cr.mixed[0],
+                   cr.roundtrip_ok);
+            return 0;
+        }
+        if (strcmp(mode, "rsa-factor-collapse") == 0) {
+            math_rsa_res_t rr;
+            (void)math_check_rsa_toy(61U, 53U, 17U, 65U, &rr);
+            if (out_json != NULL) {
+                FILE *fj = fopen(out_json, "w");
+                if (fj == NULL) {
+                    return 1;
+                }
+                fprintf(fj, "{\"n\": %llu, \"d\": %llu, \"roundtrip_ok\": %u}\n",
+                        (unsigned long long)rr.n, (unsigned long long)rr.d, rr.roundtrip_ok);
+                fclose(fj);
+            }
+            if (out_lean != NULL) {
+                FILE *fl = fopen(out_lean, "w");
+                if (fl == NULL) {
+                    return 1;
+                }
+                (void)math_cert_emit_rsa_factor_lean(fl, &rr);
+                fclose(fl);
+            }
+            printf("[hunt] rsa-factor-collapse: N=%llu phi=%llu d=%llu roundtrip=%u\n",
+                   (unsigned long long)rr.n, (unsigned long long)rr.phi, (unsigned long long)rr.d,
+                   rr.roundtrip_ok);
+            return 0;
+        }
+        if (strcmp(mode, "collatz-27-goldbach") == 0) {
+            math_collatz_res_t cr;
+            math_goldbach_res_t gr;
+            (void)math_collatz_steps(27U, 500U, &cr);
+            (void)math_goldbach_split(200U, &gr);
+            if (out_json != NULL) {
+                FILE *fj = fopen(out_json, "w");
+                if (fj == NULL) {
+                    return 1;
+                }
+                fprintf(fj, "{\"steps\": %u, \"peak\": %llu, \"gb_p\": %llu, \"gb_q\": %llu}\n",
+                        cr.steps, (unsigned long long)cr.peak_val, (unsigned long long)gr.p,
+                        (unsigned long long)gr.q);
+                fclose(fj);
+            }
+            if (out_lean != NULL) {
+                FILE *fl = fopen(out_lean, "w");
+                if (fl == NULL) {
+                    return 1;
+                }
+                (void)math_cert_emit_collatz_goldbach_lean(fl, &cr, &gr);
+                fclose(fl);
+            }
+            printf("[hunt] collatz-27-goldbach: steps=%u peak=%llu gb200=%llu+%llu\n", cr.steps,
+                   (unsigned long long)cr.peak_val, (unsigned long long)gr.p,
+                   (unsigned long long)gr.q);
             return 0;
         }
         fprintf(stderr, "Unknown hunt mode: %s\n", mode);

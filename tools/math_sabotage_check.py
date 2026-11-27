@@ -253,6 +253,44 @@ MUTANTS: List[FlowMutant] = [
         "map->atlas_meta[slot_idx].lie_dim = lr->lie_dim;",
         "map->atlas_meta[slot_idx].lie_dim = 0U;",
     ),
+    # 13. crypto_arx_aes (3)
+    FlowMutant(
+        "M37_aes_gf256_poly",
+        "crypto_arx_aes",
+        "sh = (uint8_t)(sh ^ UINT8_C(0x1b));",
+        "sh = (uint8_t)(sh ^ UINT8_C(0x1d));",
+    ),
+    FlowMutant(
+        "M38_chacha_rot16",
+        "crypto_arx_aes",
+        "st[3] = rotl32_gpr(st[3] ^ st[0], 16U);",
+        "st[3] = rotl32_gpr(st[3] ^ st[0], 15U);",
+    ),
+    FlowMutant(
+        "M39_keccak_chi_not",
+        "crypto_arx_aes",
+        "uint32_t yi = b0 ^ ((b1 ^ UINT32_C(1)) & b2);",
+        "uint32_t yi = b0 ^ (b1 & b2);",
+    ),
+    # 14. number_theory_frontier (3)
+    FlowMutant(
+        "M40_rsa_phi_q",
+        "number_theory_frontier",
+        "uint64_t phi = (p - UINT64_C(1)) * (q - UINT64_C(1));",
+        "uint64_t phi = (p - UINT64_C(1)) * q;",
+    ),
+    FlowMutant(
+        "M41_collatz_step",
+        "number_theory_frontier",
+        "cur = UINT64_C(3) * cur + UINT64_C(1);",
+        "cur = UINT64_C(3) * cur + UINT64_C(3);",
+    ),
+    FlowMutant(
+        "M42_twin_prime_inc",
+        "number_theory_frontier",
+        "for (uint64_t p = UINT64_C(3); p + UINT64_C(2) < limit; p += UINT64_C(2)) {",
+        "for (uint64_t p = UINT64_C(3); p + UINT64_C(2) < limit; p += UINT64_C(4)) {",
+    ),
 ]
 
 

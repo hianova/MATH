@@ -590,7 +590,58 @@ def main() -> int:
             assert got["det_val"] == dv
             assert got["split_witness"] == (1 if pv != dv else 0)
 
-        # 7. All 7 hunt Lean certificates compiled + leanchecked
+        # 7. Check-crypto, Check-NT, and all 25 Frontier Atlas IDs
+        def gf256_mul_py(a: int, b: int) -> int:
+            acc = 0
+            x, y = a, b
+            for _ in range(8):
+                if y & 1:
+                    acc ^= x
+                hi = x & 0x80
+                x = (x << 1) & 0xFF
+                if hi:
+                    x ^= 0x1B
+                y >>= 1
+            return acc
+
+        c_aes = run_cli_json(["check-crypto", "--mode", "aes"], tdir / "crypto_aes.json")
+        v = [0xDB, 0x13, 0x53, 0x45]
+        exp_mix = [
+            gf256_mul_py(2, v[0]) ^ gf256_mul_py(3, v[1]) ^ v[2] ^ v[3],
+            v[0] ^ gf256_mul_py(2, v[1]) ^ gf256_mul_py(3, v[2]) ^ v[3],
+            v[0] ^ v[1] ^ gf256_mul_py(2, v[2]) ^ gf256_mul_py(3, v[3]),
+            gf256_mul_py(3, v[0]) ^ v[1] ^ v[2] ^ gf256_mul_py(2, v[3]),
+        ]
+        assert c_aes["mixed"] == exp_mix and c_aes["roundtrip_ok"] == 1
+
+        c_cc = run_cli_json(["check-crypto", "--mode", "chacha20"], tdir / "crypto_chacha.json")
+        assert c_cc["mixed"] == [0xEA2A92F4, 0xCB1CF8CE, 0x4581472E, 0x5881C4BB]
+        assert c_cc["roundtrip_ok"] == 1
+
+        c_kk = run_cli_json(["check-crypto", "--mode", "keccak"], tdir / "crypto_keccak.json")
+        assert c_kk["chi_bijective"] == 1
+
+        c_rsa = run_cli_json(["check-crypto", "--mode", "rsa"], tdir / "crypto_rsa.json")
+        assert c_rsa["n"] == 3233 and c_rsa["phi"] == 3120 and c_rsa["roundtrip_ok"] == 1
+        assert pow(pow(65, 17, 3233), c_rsa["d"], 3233) == 65
+
+        nt_col = run_cli_json(["check-nt", "--mode", "collatz", "--n", "27"], tdir / "nt_col.json")
+        assert nt_col["steps"] == 111 and nt_col["peak_val"] == 9232 and nt_col["reached_one"] == 1
+
+        nt_gb = run_cli_json(["check-nt", "--mode", "goldbach", "--n", "200"], tdir / "nt_gb.json")
+        assert nt_gb["found"] == 1 and nt_gb["p"] + nt_gb["q"] == 200
+
+        nt_tw = run_cli_json(["check-nt", "--mode", "twins", "--n", "100"], tdir / "nt_tw.json")
+        assert nt_tw["twin_count"] == 8
+
+        tier_counts = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
+        for fid in range(25):
+            fr = run_cli_json(["classify-frontier", "--id", str(fid)], tdir / f"fr_{fid}.json")
+            assert fr["verified_witness"] == 1
+            tier_counts[fr["tier"]] += 1
+        assert tier_counts == {1: 5, 2: 4, 3: 3, 4: 4, 5: 5, 6: 4}, tier_counts
+
+        # 8. All 10 hunt Lean certificates compiled + leanchecked
         for target in (
             "e8-separation",
             "k3-eleven-eighths",
@@ -599,12 +650,16 @@ def main() -> int:
             "trefoil-chiral",
             "e8-lie-unimodular",
             "perm-det-split",
+            "chacha20-rfc8439",
+            "rsa-factor-collapse",
+            "collatz-27-goldbach",
         ):
             verify_hunt_lean_cert(target, tdir, lean_search)
 
     print(
         "[Oracle] PASS | 8 lattices + 6 complexes + 24 dim/pi1 + 4 knots + 20 Lie Cartans + "
-        "5 perm/det matrices + 7 Lean certs leanchecked (0 sorry, 0 axioms)"
+        "5 perm/det + crypto(AES/ChaCha/Keccak/RSA) + NT + 25 frontier IDs + "
+        "10 Lean certs leanchecked (0 sorry, 0 axioms)"
     )
     return 0
 

@@ -84,6 +84,14 @@ extern "C" {
 #define MATH_PERM_ID4              UINT32_C(4)
 #define MATH_PERM_COUNT            UINT32_C(5)
 
+#define MATH_TIER_DOOMSDAY         UINT32_C(1)
+#define MATH_TIER_POSTQUANTUM      UINT32_C(2)
+#define MATH_TIER_NICHE_LOCKS      UINT32_C(3)
+#define MATH_TIER_TEXTBOOK         UINT32_C(4)
+#define MATH_TIER_MILLENNIUM       UINT32_C(5)
+#define MATH_TIER_NUMBERPHILE      UINT32_C(6)
+#define MATH_FRONTIER_COUNT        UINT32_C(25)
+
 typedef struct {
     uint32_t rows;
     uint32_t cols;
@@ -180,6 +188,58 @@ typedef struct {
     int64_t det_val;
 } math_perm_det_res_t;
 
+typedef struct {
+    uint64_t p;
+    uint64_t q;
+    uint64_t n;
+    uint64_t phi;
+    uint64_t e;
+    uint64_t d;
+    uint64_t msg;
+    uint64_t cipher;
+    uint64_t recovered;
+    uint32_t roundtrip_ok;
+    uint32_t pad;
+} math_rsa_res_t;
+
+typedef struct {
+    uint8_t input[4];
+    uint8_t mixed[4];
+    uint8_t unmixed[4];
+    uint32_t roundtrip_ok;
+} math_aes_mix_res_t;
+
+typedef struct {
+    uint32_t input[4];
+    uint32_t mixed[4];
+    uint32_t unmixed[4];
+    uint32_t roundtrip_ok;
+} math_chacha_res_t;
+
+typedef struct {
+    uint64_t start_n;
+    uint64_t peak_val;
+    uint32_t steps;
+    uint32_t reached_one;
+} math_collatz_res_t;
+
+typedef struct {
+    uint64_t even_n;
+    uint64_t p;
+    uint64_t q;
+    uint32_t found;
+    uint32_t pad;
+} math_goldbach_res_t;
+
+typedef struct {
+    uint32_t problem_id;
+    uint32_t tier;
+    uint32_t verified_witness;
+    uint32_t code;
+    const char *symbol;
+    const char *name;
+} math_frontier_res_t;
+
 uint64_t math_udivmod_u64(uint64_t num, uint64_t den, uint64_t *rem_out);
 int64_t math_sdiv_i64(int64_t a, int64_t b);
 uint64_t math_gcd_u64(uint64_t a, uint64_t b);
@@ -213,6 +273,21 @@ void math_arena_record_surgery(MathArenaMap *map, uint32_t slot_idx, const math_
 void math_arena_record_atlas(MathArenaMap *map, uint32_t slot_idx, const math_knot_res_t *kr,
                              const math_lie_res_t *lr, const math_perm_det_res_t *pr,
                              uint32_t quadrant);
+
+uint8_t math_gf256_mul(uint8_t a, uint8_t b);
+int math_aes_mix_roundtrip(const uint8_t in_col[4], math_aes_mix_res_t *out);
+void math_chacha20_qr(uint32_t st[4]);
+void math_chacha20_qr_inv(uint32_t st[4]);
+uint8_t math_keccak_chi_row(uint8_t row5);
+uint32_t math_keccak_chi_is_bijective(void);
+uint64_t math_modmul_u64(uint64_t a, uint64_t b, uint64_t mod);
+uint64_t math_modpow_u64(uint64_t base, uint64_t exp, uint64_t mod);
+int math_check_rsa_toy(uint64_t p, uint64_t q, uint64_t e, uint64_t msg, math_rsa_res_t *out);
+int math_collatz_steps(uint64_t n, uint32_t max_steps, math_collatz_res_t *out);
+uint32_t math_is_prime_u64(uint64_t n);
+int math_goldbach_split(uint64_t even_n, math_goldbach_res_t *out);
+uint32_t math_count_twin_primes(uint64_t limit);
+int math_classify_frontier(uint32_t problem_id, math_frontier_res_t *out);
 
 #ifdef __cplusplus
 }

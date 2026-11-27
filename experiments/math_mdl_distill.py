@@ -242,17 +242,32 @@ def main() -> int:
     olean_bytes = sum(p.stat().st_size for p in olean_files)
     raw_src_bytes = sum(p.stat().st_size for p in src_files)
 
-    # 1. Full 7-pillar MATH tower audit via INFO proof-DAG distiller
-    distill_res = distill_module(
-        module="Math.Theory",
-        prefix="Math",
-        lean_path=lean_path,
-        targets=None,
-        source_files=src_files,
-        olean_bytes=olean_bytes,
-    )
-    dead_fields = list(distill_res.get("dead_fields", []))
-    unused_hyps = list(distill_res.get("unused_hyps", []))
+    # 1. Full 12-pillar MATH tower audit via INFO proof-DAG distiller
+    #    Pillars 1-9 (`Math.Combinatorics`, prefix `Math`) fit cleanly inside INFO's 2MB CLI cap,
+    #    while Pillars 10-12 are audited per-module so all 12 pillars enforce dead_fields=0 & unused_hyps=0.
+    pillar_audits = [
+        ("Math.Combinatorics", "Math"),
+        ("Math.CryptoFoundations", "Math.CryptoFoundations"),
+        ("Math.ComplexityFrontiers", "Math.ComplexityFrontiers"),
+        ("Math.MillenniumAndPrimes", "Math.MillenniumAndPrimes"),
+    ]
+    dead_fields: List[Any] = []
+    unused_hyps: List[Any] = []
+    total_tree_nodes = 0
+    total_dag_nodes = 0
+    for mod_name, mod_prefix in pillar_audits:
+        dres = distill_module(
+            module=mod_name,
+            prefix=mod_prefix,
+            lean_path=lean_path,
+            targets=None,
+            source_files=src_files if mod_prefix == "Math" else None,
+            olean_bytes=olean_bytes if mod_prefix == "Math" else None,
+        )
+        dead_fields.extend(list(dres.get("dead_fields", [])))
+        unused_hyps.extend(list(dres.get("unused_hyps", [])))
+        total_tree_nodes += int(dres.get("total_tree_nodes") or 0)
+        total_dag_nodes += int(dres.get("total_dag_nodes") or 0)
     assert len(dead_fields) == 0, f"Dead struct fields found: {dead_fields}"
     assert len(unused_hyps) == 0, f"Unused hypotheses found: {unused_hyps}"
 
@@ -387,16 +402,128 @@ def main() -> int:
             theorem_names=("Math.Combinatorics.conservative_field_no_shield_gain",),
             forbidden_imports=("Math.Combinatorics", "Math.Theory"),
         )
+        rep_crypto = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.CryptoFoundations",
+            base_oleans=(
+                "Algebra.olean",
+                "Lattice.olean",
+                "Homology.olean",
+                "Manifold.olean",
+                "Knot3D.olean",
+                "LieAlgebra.olean",
+                "Complexity.olean",
+                "ProofComplexity.olean",
+                "Combinatorics.olean",
+            ),
+            base_modules="Math.Algebra,Math.Lattice,Math.Homology,Math.Manifold,Math.Knot3D,Math.LieAlgebra,Math.Complexity,Math.ProofComplexity,Math.Combinatorics",
+            chal_module="ChallengeCryptoFoundations",
+            chal_src_text=(
+                "namespace Math.CryptoFoundations\n"
+                "theorem rsa_inv_congruence (e d phi k : Nat) (hphi : 1 < phi) (hed : e * d = 1 + k * phi) :\n"
+                "    (e * d) % phi = 1 := by\n"
+                "  sorry\n"
+                "\n"
+                "theorem sponge_capacity_tradeoff (r1 c1 r2 c2 : Nat)\n"
+                "    (h1 : r1 + c1 = 1600) (h2 : r2 + c2 = 1600) (hr : r1 < r2) :\n"
+                "    c2 < c1 := by\n"
+                "  sorry\n"
+                "end Math.CryptoFoundations\n"
+            ),
+            tamper_old="c2 < c1",
+            tamper_new="c2 ≤ c1",
+            theorem_names=(
+                "Math.CryptoFoundations.rsa_inv_congruence",
+                "Math.CryptoFoundations.sponge_capacity_tradeoff",
+            ),
+            forbidden_imports=("Math.CryptoFoundations", "Math.Theory"),
+        )
+        rep_complexity_frontiers = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.ComplexityFrontiers",
+            base_oleans=(
+                "Algebra.olean",
+                "Lattice.olean",
+                "Homology.olean",
+                "Manifold.olean",
+                "Knot3D.olean",
+                "LieAlgebra.olean",
+                "Complexity.olean",
+                "ProofComplexity.olean",
+                "Combinatorics.olean",
+                "CryptoFoundations.olean",
+            ),
+            base_modules="Math.Algebra,Math.Lattice,Math.Homology,Math.Manifold,Math.Knot3D,Math.LieAlgebra,Math.Complexity,Math.ProofComplexity,Math.Combinatorics,Math.CryptoFoundations",
+            chal_module="ChallengeComplexityFrontiers",
+            chal_src_text=(
+                "namespace Math.ComplexityFrontiers\n"
+                "theorem pow2_beats_cube (u : Nat) (hu : 10 ≤ u) : u * u * u < 2 ^ u := by\n"
+                "  sorry\n"
+                "end Math.ComplexityFrontiers\n"
+            ),
+            tamper_old="u * u * u < 2 ^ u",
+            tamper_new="u * u * u ≤ 2 ^ u",
+            theorem_names=("Math.ComplexityFrontiers.pow2_beats_cube",),
+            forbidden_imports=("Math.ComplexityFrontiers", "Math.Theory"),
+        )
+        rep_millennium = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.MillenniumAndPrimes",
+            base_oleans=(
+                "Algebra.olean",
+                "Lattice.olean",
+                "Homology.olean",
+                "Manifold.olean",
+                "Knot3D.olean",
+                "LieAlgebra.olean",
+                "Complexity.olean",
+                "ProofComplexity.olean",
+                "Combinatorics.olean",
+                "CryptoFoundations.olean",
+                "ComplexityFrontiers.olean",
+            ),
+            base_modules="Math.Algebra,Math.Lattice,Math.Homology,Math.Manifold,Math.Knot3D,Math.LieAlgebra,Math.Complexity,Math.ProofComplexity,Math.Combinatorics,Math.CryptoFoundations,Math.ComplexityFrontiers",
+            chal_module="ChallengeMillenniumAndPrimes",
+            chal_src_text=(
+                "namespace Math.MillenniumAndPrimes\n"
+                "theorem ns_viscous_strict_dissipation (e0 e1 nu omegaSq : Int)\n"
+                "    (hnu : 0 < nu) (hom : 0 < omegaSq) (hBal : e1 = e0 - nu * omegaSq) :\n"
+                "    e1 < e0 := by\n"
+                "  sorry\n"
+                "end Math.MillenniumAndPrimes\n"
+            ),
+            tamper_old="e1 < e0",
+            tamper_new="e1 ≤ e0",
+            theorem_names=("Math.MillenniumAndPrimes.ns_viscous_strict_dissipation",),
+            forbidden_imports=("Math.MillenniumAndPrimes", "Math.Theory"),
+        )
 
     summary: Dict[str, Any] = {
         "module": "Math.Theory",
         "dead_fields": dead_fields,
         "unused_hyps": unused_hyps,
-        "tree_nodes": distill_res.get("total_tree_nodes"),
-        "dag_nodes": distill_res.get("total_dag_nodes"),
+        "tree_nodes": total_tree_nodes,
+        "dag_nodes": total_dag_nodes,
         "raw_src_bytes": raw_src_bytes,
         "olean_bytes": olean_bytes,
-        "replays": [rep_manifold, rep_complexity, rep_proof_complexity, rep_combinatorics],
+        "replays": [
+            rep_manifold,
+            rep_complexity,
+            rep_proof_complexity,
+            rep_combinatorics,
+            rep_crypto,
+            rep_complexity_frontiers,
+            rep_millennium,
+        ],
     }
     out_path = MATH_ROOT / "build" / "math_mdl_distill.json"
     out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -405,7 +532,7 @@ def main() -> int:
         f"[MATH-Distill] PASS | dead_fields=0 unused_hyps=0 | .olean={olean_bytes}B | "
         f"tree={summary['tree_nodes']} -> dag={summary['dag_nodes']}"
     )
-    for rep in (rep_manifold, rep_complexity, rep_proof_complexity, rep_combinatorics):
+    for rep in summary["replays"]:
         print(
             f"  {rep['module']:<16} json={rep['dag_json_bytes']:>6}B lzma9={rep['lzma9_bytes']:>5}B "
             f"gz9={rep['gzip9_bytes']:>5}B -> .infp v2={rep['infp_v2_bytes']:>5}B "
