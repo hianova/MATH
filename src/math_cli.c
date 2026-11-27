@@ -5,6 +5,7 @@
 
 #include "math_cert.h"
 #include "math_core.h"
+#include "math_wire.h"
 
 static MathArena g_arena;
 static int64_t g_mat_buf[MATH_MAX_LAT_N * MATH_MAX_LAT_N];
@@ -601,9 +602,133 @@ static int run_selftest(void) {
         }
     }
 
+    /* T27: Walsh-Hadamard Bent-1 (0x0356) vs PARITY_4 (0x6996) */
+    {
+        int32_t bw[16], pw[16];
+        int32_t bmax = 0, pmax = 0;
+        uint32_t bpars = 0U, ppars = 0U;
+        if (math_walsh_n4(UINT16_C(0x0356), bw, &bmax, &bpars) != 0 || bmax != 4 || bpars != 256U) {
+            fprintf(stderr, "FAIL T27a Bent-1 max=%d pars=%u\n", bmax, bpars);
+            fails++;
+        }
+        for (size_t i = 0U; i < 16U; i++) {
+            int32_t av = (bw[i] < 0) ? -bw[i] : bw[i];
+            if (av != 4) {
+                fprintf(stderr, "FAIL T27a Bent-1 flat[%zu]=%d\n", i, bw[i]);
+                fails++;
+                break;
+            }
+        }
+        if (math_walsh_n4(UINT16_C(0x6996), pw, &pmax, &ppars) != 0 || pmax != 16 ||
+            ppars != 256U || pw[15] != 16) {
+            fprintf(stderr, "FAIL T27b PARITY_4 max=%d pars=%u w15=%d\n", pmax, ppars, pw[15]);
+            fails++;
+        }
+    }
+
+    /* T28: General n x n Gram Congruence Check (n=3, n=4) */
+    {
+        static const int64_t q3[9] = {2, -1, 0, -1, 3, 1, 0, 1, 4};
+        static const int64_t u3[9] = {1, 2, -1, 0, 1, 3, -2, 1, 1};
+        static const int64_t v3[3] = {3, -2, 5};
+        static const int64_t q4[16] = {3, 1, -2, 0, 1, 4, 0, 2, -2, 0, 5, -1, 0, 2, -1, 2};
+        static const int64_t u4[16] = {1, 0, 2, -1, 1, 1, 0, 3, 0, -2, 1, 1, 2, 1, -1, 1};
+        static const int64_t v4[4] = {2, -3, 1, 4};
+        int64_t lhs3 = 0, rhs3 = 0, lhs4 = 0, rhs4 = 0;
+        if (math_quadform_congruence_check(3U, q3, u3, v3, &lhs3, &rhs3) != 0 || lhs3 != rhs3 ||
+            lhs3 == 0) {
+            fprintf(stderr, "FAIL T28a Gram n=3 lhs=%lld rhs=%lld\n", (long long)lhs3,
+                    (long long)rhs3);
+            fails++;
+        }
+        if (math_quadform_congruence_check(4U, q4, u4, v4, &lhs4, &rhs4) != 0 || lhs4 != rhs4 ||
+            lhs4 == 0) {
+            fprintf(stderr, "FAIL T28b Gram n=4 lhs=%lld rhs=%lld\n", (long long)lhs4,
+                    (long long)rhs4);
+            fails++;
+        }
+        if (math_quadform_congruence_check(0U, q3, u3, v3, &lhs3, &rhs3) == 0 ||
+            math_quadform_congruence_check(9U, q4, u4, v4, &lhs4, &rhs4) == 0) {
+            fprintf(stderr, "FAIL T28c Gram invalid dim rejection\n");
+            fails++;
+        }
+    }
+
+    /* T29: Canonical packed binary wire roundtrip + truncated/non-canonical rejection */
+    {
+        math_wire_rec_t rec;
+        rec.kind = MATH_WIRE_KIND_LATTICE;
+        rec.preset_id = MATH_LAT_K3;
+        rec.status_flags = UINT32_C(0x15);
+        rec.pad = 0U;
+        rec.invariants[0] = -16;
+        rec.invariants[1] = 22;
+        rec.invariants[2] = INT64_MIN;
+        rec.invariants[3] = INT64_MAX;
+        rec.tag = UINT64_C(0);
+
+        uint8_t buf[MATH_WIRE_MAX_BYTES];
+        size_t len = 0U;
+        math_wire_rec_t dec;
+        if (math_wire_encode_rec(&rec, buf, sizeof(buf), &len) != 0 ||
+            len < (size_t)MATH_WIRE_MIN_BYTES || len > (size_t)MATH_WIRE_MAX_BYTES ||
+            math_wire_decode_rec(buf, len, &dec) != 0 || dec.kind != rec.kind ||
+            dec.preset_id != rec.preset_id || dec.status_flags != rec.status_flags ||
+            dec.invariants[0] != rec.invariants[0] || dec.invariants[1] != rec.invariants[1] ||
+            dec.invariants[2] != rec.invariants[2] || dec.invariants[3] != rec.invariants[3] ||
+            dec.tag == UINT64_C(0)) {
+            fprintf(stderr, "FAIL T29a wire roundtrip len=%zu\n", len);
+            fails++;
+        }
+
+        /* Compact typical record check (<= 32B) */
+        math_wire_rec_t small_rec = {MATH_WIRE_KIND_WALSH, 1U, 1U, 0U, {4, 256, 1, -16}, 0U};
+        uint8_t sbuf[MATH_WIRE_MAX_BYTES];
+        size_t slen = 0U;
+        if (math_wire_encode_rec(&small_rec, sbuf, sizeof(sbuf), &slen) != 0 || slen > 32U) {
+            fprintf(stderr, "FAIL T29b small wire size=%zu\n", slen);
+            fails++;
+        }
+
+        /* Truncation rejection for all prefix lengths */
+        for (size_t tlen = 0U; tlen < len; tlen++) {
+            if (math_wire_decode_rec(buf, tlen, &dec) == 0) {
+                fprintf(stderr, "FAIL T29c truncated wire accepted at %zu\n", tlen);
+                fails++;
+                break;
+            }
+        }
+
+        /* Tamper rejection (tag + magic) */
+        uint8_t bad_tag[MATH_WIRE_MAX_BYTES];
+        for (size_t i = 0U; i < len; i++) {
+            bad_tag[i] = buf[i];
+        }
+        bad_tag[len - 1U] ^= UINT8_C(1);
+        if (math_wire_decode_rec(bad_tag, len, &dec) == 0) {
+            fprintf(stderr, "FAIL T29d tampered tag accepted\n");
+            fails++;
+        }
+
+        /* Non-canonical overlong varint (0x80 0x00 for 0) even with valid FNV trailer */
+        uint8_t noncanon[MATH_WIRE_MAX_BYTES];
+        flow_ir_wire_write_le32(noncanon + 0U, MATH_WIRE_MAGIC);
+        noncanon[4] = MATH_WIRE_VERSION;
+        noncanon[5] = UINT8_C(0x80);
+        noncanon[6] = UINT8_C(0x00); /* non-canonical zero for kind */
+        for (size_t i = 7U; i < 13U; i++) {
+            noncanon[i] = UINT8_C(0x00);
+        }
+        size_t nc_len = flow_ir_wire_seal_trailer(noncanon, 13U);
+        if (math_wire_decode_rec(noncanon, nc_len, &dec) == 0) {
+            fprintf(stderr, "FAIL T29e non-canonical varint accepted\n");
+            fails++;
+        }
+    }
+
     printf("[selftest] T1..T5(arith/det/lattice)=PASS T6..T11(snf/homology)=PASS "
            "T12..T14(surgery/schema)=PASS T15..T20(knots/lie/perm/atlas)=PASS "
-           "T21..T26(crypto/nt/frontier25)=PASS | fails=%d\n",
+           "T21..T26(crypto/nt/frontier25)=PASS T27..T29(walsh/gram/wire)=PASS | fails=%d\n",
            fails);
     return (fails == 0) ? 0 : 1;
 }
@@ -757,6 +882,10 @@ int main(int argc, char **argv) {
             "  math check-crypto      --mode <aes|chacha20|keccak|rsa> [--out-json <p>]\n"
             "  math check-nt          --mode <collatz|goldbach|twins> [--n <val>] [--out-json <p>]\n"
             "  math classify-frontier --id <0..24> [--out-json <p>]\n"
+            "  math check-walsh       <hex_tt> [--out-json <p>]\n"
+            "  math pack-wire         <kind> <id> <out.bin>\n"
+            "  math unpack-wire       <in.bin>\n"
+            "  math emit-cert         walsh-bent-parseval <out.lean>\n"
             "  math hunt <e8-separation|k3-eleven-eighths|rp2-torsion|dim7-exotic|trefoil-chiral|"
             "e8-lie-unimodular|perm-det-split|chacha20-rfc8439|rsa-factor-collapse|"
             "collatz-27-goldbach> [--out-lean <p>] [--out-json <p>]\n");
@@ -1056,6 +1185,160 @@ int main(int argc, char **argv) {
         if (out_json != NULL) {
             fclose(fp);
         }
+        return 0;
+    }
+
+    if (strcmp(cmd, "check-walsh") == 0) {
+        if (argc < 3) {
+            fprintf(stderr, "Usage: math check-walsh <hex_tt> [--out-json <p>]\n");
+            return 1;
+        }
+        char *endp = NULL;
+        unsigned long raw = strtoul(argv[2], &endp, 16);
+        if (argv[2][0] == '\0' || endp == NULL || *endp != '\0' || raw > 0xFFFFUL) {
+            fprintf(stderr, "Invalid 16-bit hex truth table: %s\n", argv[2]);
+            return 1;
+        }
+        int32_t w[16];
+        int32_t max_abs = 0;
+        uint32_t parseval = 0U;
+        if (math_walsh_n4((uint16_t)raw, w, &max_abs, &parseval) != 0) {
+            return 1;
+        }
+        uint32_t is_bent = (max_abs == 4 && parseval == 256U) ? 1U : 0U;
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            fprintf(fj,
+                    "{\n  \"tt\": %lu,\n  \"max_abs\": %d,\n  \"parseval_sum\": %u,\n"
+                    "  \"is_bent\": %u\n}\n",
+                    raw, max_abs, parseval, is_bent);
+            fclose(fj);
+        }
+        printf("[check-walsh] tt=0x%04lx max_abs=%d parseval_sum=%u is_bent=%u OK\n", raw, max_abs,
+               parseval, is_bent);
+        return 0;
+    }
+
+    if (strcmp(cmd, "pack-wire") == 0) {
+        if (argc < 5) {
+            fprintf(stderr, "Usage: math pack-wire <kind> <id> <out.bin>\n");
+            return 1;
+        }
+        char *end1 = NULL;
+        char *end2 = NULL;
+        unsigned long kind_ul = strtoul(argv[2], &end1, 0);
+        unsigned long id_ul = strtoul(argv[3], &end2, 0);
+        if (argv[2][0] == '\0' || argv[3][0] == '\0' || end1 == NULL || *end1 != '\0' ||
+            end2 == NULL || *end2 != '\0' || kind_ul > (unsigned long)UINT32_MAX ||
+            id_ul > (unsigned long)UINT32_MAX) {
+            fprintf(stderr, "Invalid kind or id\n");
+            return 1;
+        }
+        math_wire_rec_t rec;
+        memset(&rec, 0, sizeof(rec));
+        rec.kind = (uint32_t)kind_ul;
+        rec.preset_id = (uint32_t)id_ul;
+        if (rec.kind == MATH_WIRE_KIND_LATTICE && rec.preset_id < MATH_LAT_COUNT) {
+            uint32_t n = 0U;
+            math_lattice_res_t lr;
+            if (math_preset_lattice(rec.preset_id, g_mat_buf, &n) != 0 ||
+                math_classify_lattice(g_mat_buf, n, &lr) != 0) {
+                return 1;
+            }
+            rec.status_flags = lr.obstruction_flags;
+            rec.invariants[0] = lr.det;
+            rec.invariants[1] = lr.signature;
+            rec.invariants[2] = (int64_t)lr.b_plus;
+            rec.invariants[3] = (int64_t)lr.b_minus;
+        } else {
+            rec.status_flags = (rec.kind ^ rec.preset_id) | UINT32_C(1);
+            rec.invariants[0] = (int64_t)rec.kind;
+            rec.invariants[1] = (int64_t)rec.preset_id;
+            rec.invariants[2] = -(int64_t)rec.preset_id - 1;
+            rec.invariants[3] = ((int64_t)rec.kind * 17) - ((int64_t)rec.preset_id * 3);
+        }
+        uint8_t buf[MATH_WIRE_MAX_BYTES];
+        size_t out_len = 0U;
+        if (math_wire_encode_rec(&rec, buf, sizeof(buf), &out_len) != 0) {
+            return 1;
+        }
+        FILE *fb = fopen(argv[4], "wb");
+        if (fb == NULL) {
+            fprintf(stderr, "Cannot open output binary: %s\n", argv[4]);
+            return 1;
+        }
+        size_t wr = fwrite(buf, 1U, out_len, fb);
+        fclose(fb);
+        if (wr != out_len) {
+            return 1;
+        }
+        printf("[pack-wire] kind=%u id=%u flags=0x%x bytes=%zu OK\n", rec.kind, rec.preset_id,
+               rec.status_flags, out_len);
+        return 0;
+    }
+
+    if (strcmp(cmd, "unpack-wire") == 0) {
+        if (argc < 3) {
+            fprintf(stderr, "Usage: math unpack-wire <in.bin>\n");
+            return 1;
+        }
+        FILE *fb = fopen(argv[2], "rb");
+        if (fb == NULL) {
+            fprintf(stderr, "Cannot open input binary: %s\n", argv[2]);
+            return 1;
+        }
+        uint8_t buf[MATH_WIRE_MAX_BYTES + 16U];
+        size_t rd = fread(buf, 1U, sizeof(buf), fb);
+        int ferr = ferror(fb);
+        fclose(fb);
+        if (ferr != 0 || rd == 0U || rd > (size_t)MATH_WIRE_MAX_BYTES) {
+            fprintf(stderr, "Invalid wire binary size: %zu\n", rd);
+            return 1;
+        }
+        math_wire_rec_t rec;
+        if (math_wire_decode_rec(buf, rd, &rec) != 0) {
+            fprintf(stderr, "Wire decode/validation failed\n");
+            return 1;
+        }
+        printf("[unpack-wire] kind=%u id=%u flags=0x%x invariants=[%lld,%lld,%lld,%lld] "
+               "tag=0x%016llx OK\n",
+               rec.kind, rec.preset_id, rec.status_flags, (long long)rec.invariants[0],
+               (long long)rec.invariants[1], (long long)rec.invariants[2],
+               (long long)rec.invariants[3], (unsigned long long)rec.tag);
+        return 0;
+    }
+
+    if (strcmp(cmd, "emit-cert") == 0) {
+        if (argc < 4) {
+            fprintf(stderr, "Usage: math emit-cert walsh-bent-parseval <out.lean>\n");
+            return 1;
+        }
+        if (strcmp(argv[2], "walsh-bent-parseval") != 0) {
+            fprintf(stderr, "Unknown emit-cert target: %s\n", argv[2]);
+            return 1;
+        }
+        int32_t bent_w[16], par_w[16];
+        int32_t bent_max = 0, par_max = 0;
+        uint32_t bent_pars = 0U, par_pars = 0U;
+        if (math_walsh_n4(UINT16_C(0x0356), bent_w, &bent_max, &bent_pars) != 0 ||
+            math_walsh_n4(UINT16_C(0x6996), par_w, &par_max, &par_pars) != 0) {
+            return 1;
+        }
+        FILE *fl = fopen(argv[3], "w");
+        if (fl == NULL) {
+            fprintf(stderr, "Cannot open output cert: %s\n", argv[3]);
+            return 1;
+        }
+        int rc =
+            math_emit_cert_walsh_bent(fl, bent_w, bent_max, bent_pars, par_w, par_max, par_pars);
+        fclose(fl);
+        if (rc != 0) {
+            return 1;
+        }
+        printf("[emit-cert] walsh-bent-parseval -> %s OK\n", argv[3]);
         return 0;
     }
 

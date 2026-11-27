@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# MATH v1.2.0 — Atlas of Classification & Complexity Boundaries (Lean 4 + Ring-0 C17)
+# MATH v1.4.0 — Atlas of Classification & Complexity Boundaries (Lean 4 + Ring-0 C17)
 
 FLOW_DIR ?= ../FLOW
 INFO_DIR ?= ../INFO
@@ -39,11 +39,13 @@ OLEANS := \
 	build/lean/Math/CryptoFoundations.olean \
 	build/lean/Math/ComplexityFrontiers.olean \
 	build/lean/Math/MillenniumAndPrimes.olean \
+	build/lean/Math/FiniteForm.olean \
+	build/lean/Math/AdditiveSpectrum.olean \
 	build/lean/Math/Theory.olean \
 	build/lean/Math.olean
 
 C_SOURCES := src/math_ring0.c src/math_cli.c
-C_HEADERS := include/math_core.h src/math_cert.h
+C_HEADERS := include/math_core.h include/math_wire.h src/math_cert.h
 
 .PHONY: all lean fmt verify-all gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7 distill clean
 
@@ -99,7 +101,15 @@ build/lean/Math/MillenniumAndPrimes.olean: Math/MillenniumAndPrimes.lean build/l
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
-build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean
+build/lean/Math/FiniteForm.olean: Math/FiniteForm.lean build/lean/Math/MillenniumAndPrimes.olean
+	@mkdir -p build/lean/Math
+	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
+
+build/lean/Math/AdditiveSpectrum.olean: Math/AdditiveSpectrum.lean build/lean/Math/MillenniumAndPrimes.olean
+	@mkdir -p build/lean/Math
+	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
+
+build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
@@ -111,7 +121,7 @@ $(SCHEMA_HDR): Math.lean build/lean/Math.olean
 	@mkdir -p build
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) --run Math.lean emit-schema $@
 
-$(RING0_OBJ): src/math_ring0.c include/math_core.h $(SCHEMA_HDR)
+$(RING0_OBJ): src/math_ring0.c include/math_core.h include/math_wire.h $(SCHEMA_HDR)
 	@mkdir -p build
 	$(CC) $(C17_RING0_FLAGS) -c src/math_ring0.c -o $@
 
@@ -123,17 +133,17 @@ fmt:
 	$(CLANG_FORMAT) -i $(C_HEADERS) $(C_SOURCES)
 
 gate0: lean
-	@echo "[Gate 0] Lean 4 pure-Init 12-pillar tower, leanchecker & schema check"
+	@echo "[Gate 0] Lean 4 pure-Init 14-pillar tower, leanchecker & schema check"
 	@$(PYTHON) -c 'import re, sys, pathlib; \
 	bad = [str(p) for p in [*pathlib.Path("Math").glob("*.lean"), pathlib.Path("Math.lean")] if re.search(r"\b(sorry|axiom|sorryAx)\b", re.sub(r"/-.*?-/", " ", re.sub(r"--[^\n]*", " ", p.read_text(encoding="utf-8")), flags=re.S))]; \
 	assert not bad, f"Forbidden sorry/axiom in {bad}"'
-	@for mod in Math.Algebra Math.Lattice Math.Homology Math.Manifold Math.Knot3D Math.LieAlgebra Math.Complexity Math.ProofComplexity Math.Combinatorics Math.CryptoFoundations Math.ComplexityFrontiers Math.MillenniumAndPrimes Math.Theory Math; do \
+	@for mod in Math.Algebra Math.Lattice Math.Homology Math.Manifold Math.Knot3D Math.LieAlgebra Math.Complexity Math.ProofComplexity Math.Combinatorics Math.CryptoFoundations Math.ComplexityFrontiers Math.MillenniumAndPrimes Math.FiniteForm Math.AdditiveSpectrum Math.Theory Math; do \
 		LEAN_PATH="$(LEAN_SEARCH)" $(LEANCHECKER) "$$mod" || exit 1; \
 	done
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) --run Math.lean emit-schema build/math_schema_abi.check.h
 	cmp -s $(SCHEMA_HDR) build/math_schema_abi.check.h
 	@rm -f build/math_schema_abi.check.h
-	@echo "[Gate 0] PASS (0 sorry, 0 axioms, 14 modules leanchecked, schema bit-exact)"
+	@echo "[Gate 0] PASS (0 sorry, 0 axioms, 16 modules leanchecked, schema bit-exact)"
 
 gate1: $(SCHEMA_HDR)
 	@echo "[Gate 1] clang-format & clang-tidy static analysis"
@@ -163,7 +173,7 @@ endif
 	@echo "[Gate 2] PASS (0 undefined symbols, 0 div/FP/SIMD/blr instructions)"
 
 gate3: $(MATH_BIN)
-	@echo "[Gate 3] Host C17 self-test suite (T1..T26)"
+	@echo "[Gate 3] Host C17 self-test suite (T1..T29)"
 	./$(MATH_BIN) selftest
 
 gate4: $(MATH_BIN)
@@ -186,11 +196,11 @@ endif
 	@echo "[Gate 4] PASS"
 
 gate5: $(MATH_BIN) lean
-	@echo "[Gate 5] Independent Python exact oracle + 10x Lean certificate replay"
+	@echo "[Gate 5] Independent Python exact oracle + 11x Lean certificate replay"
 	$(PYTHON) oracles/verify_math_oracle.py
 
 gate6: $(MATH_BIN) $(SCHEMA_HDR)
-	@echo "[Gate 6] 42-mutant single-fault Ring-0 sabotage campaign"
+	@echo "[Gate 6] 46-mutant single-fault Ring-0 sabotage campaign"
 	$(PYTHON) tools/math_sabotage_check.py
 
 gate7: $(MATH_BIN)
@@ -216,6 +226,8 @@ gate7: $(MATH_BIN)
 	./$(MATH_BIN) check-nt --mode collatz --n 27 --out-json build/replay2/collatz.json >/dev/null
 	./$(MATH_BIN) classify-frontier --id 16 --out-json build/replay1/rh.json >/dev/null
 	./$(MATH_BIN) classify-frontier --id 16 --out-json build/replay2/rh.json >/dev/null
+	./$(MATH_BIN) check-walsh 0356 --out-json build/replay1/walsh.json >/dev/null
+	./$(MATH_BIN) check-walsh 0356 --out-json build/replay2/walsh.json >/dev/null
 	cmp -s build/replay1/selftest.txt build/replay2/selftest.txt
 	cmp -s build/replay1/k3.json build/replay2/k3.json
 	cmp -s build/replay1/rp2.json build/replay2/rp2.json
@@ -226,6 +238,7 @@ gate7: $(MATH_BIN)
 	cmp -s build/replay1/chacha.json build/replay2/chacha.json
 	cmp -s build/replay1/collatz.json build/replay2/collatz.json
 	cmp -s build/replay1/rh.json build/replay2/rh.json
+	cmp -s build/replay1/walsh.json build/replay2/walsh.json
 	@echo "[Gate 7] PASS (bit-exact deterministic replay verified)"
 
 verify-all: gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7

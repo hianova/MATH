@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-MATH v1.0.0 — Layer-1 36-Mutant Single-Fault Ring-0 Sabotage Suite
+MATH v1.4.0 — Layer-1 46-Mutant Single-Fault Ring-0 Sabotage Suite
 ====================================================================
-Injects 36 surgical single-fault defects across 12 functional categories into
+Injects 46 surgical single-fault defects across 15 functional categories into
 `src/math_ring0.c` via `FLOW/sdk/tools/flow_sabotage_runner.py` and asserts
-that every single mutant (36/36) is caught by `./build/math selftest` (`T1..T20`).
+that every single mutant (46/46) is caught by `./build/math selftest` (`T1..T29`).
 """
 
 from __future__ import annotations
@@ -290,6 +290,31 @@ MUTANTS: List[FlowMutant] = [
         "number_theory_frontier",
         "for (uint64_t p = UINT64_C(3); p + UINT64_C(2) < limit; p += UINT64_C(2)) {",
         "for (uint64_t p = UINT64_C(3); p + UINT64_C(2) < limit; p += UINT64_C(4)) {",
+    ),
+    # 15. walsh_gram_wire (4)
+    FlowMutant(
+        "M43_walsh_butterfly_sub",
+        "walsh_gram_wire",
+        "out_w[i + j] = u + v;\n                out_w[i + j + step] = u - v;",
+        "out_w[i + j] = u + v;\n                out_w[i + j + step] = u + v;",
+    ),
+    FlowMutant(
+        "M44_gram_congruence_uv",
+        "walsh_gram_wire",
+        "acc += (math_i128)u[i * nu + j] * (math_i128)v[j];",
+        "acc += (math_i128)u[j * nu + i] * (math_i128)v[j];",
+    ),
+    FlowMutant(
+        "M45_wire_magic_corrupt",
+        "walsh_gram_wire",
+        "flow_ir_wire_write_le32(out + 0U, MATH_WIRE_MAGIC);",
+        "flow_ir_wire_write_le32(out + 0U, MATH_WIRE_MAGIC ^ UINT32_C(1));",
+    ),
+    FlowMutant(
+        "M46_wire_trunc_tag_bypass",
+        "walsh_gram_wire",
+        "if (got_tag != expected_tag) {\n        return -1;\n    }",
+        "if (got_tag != expected_tag && 0) {\n        return -1;\n    }",
     ),
 ]
 

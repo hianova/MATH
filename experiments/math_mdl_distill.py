@@ -242,14 +242,16 @@ def main() -> int:
     olean_bytes = sum(p.stat().st_size for p in olean_files)
     raw_src_bytes = sum(p.stat().st_size for p in src_files)
 
-    # 1. Full 12-pillar MATH tower audit via INFO proof-DAG distiller
+    # 1. Full 14-pillar MATH tower audit via INFO proof-DAG distiller
     #    Pillars 1-9 (`Math.Combinatorics`, prefix `Math`) fit cleanly inside INFO's 2MB CLI cap,
-    #    while Pillars 10-12 are audited per-module so all 12 pillars enforce dead_fields=0 & unused_hyps=0.
+    #    while Pillars 10-14 are audited per-module so all 14 pillars enforce dead_fields=0 & unused_hyps=0.
     pillar_audits = [
         ("Math.Combinatorics", "Math"),
         ("Math.CryptoFoundations", "Math.CryptoFoundations"),
         ("Math.ComplexityFrontiers", "Math.ComplexityFrontiers"),
         ("Math.MillenniumAndPrimes", "Math.MillenniumAndPrimes"),
+        ("Math.FiniteForm", "Math.FiniteForm"),
+        ("Math.AdditiveSpectrum", "Math.AdditiveSpectrum"),
     ]
     dead_fields: List[Any] = []
     unused_hyps: List[Any] = []
@@ -506,6 +508,76 @@ def main() -> int:
             theorem_names=("Math.MillenniumAndPrimes.ns_viscous_strict_dissipation",),
             forbidden_imports=("Math.MillenniumAndPrimes", "Math.Theory"),
         )
+        rep_finite_form = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.FiniteForm",
+            base_oleans=(
+                "Algebra.olean",
+                "Lattice.olean",
+                "Homology.olean",
+                "Manifold.olean",
+                "Knot3D.olean",
+                "LieAlgebra.olean",
+                "Complexity.olean",
+                "ProofComplexity.olean",
+                "Combinatorics.olean",
+                "CryptoFoundations.olean",
+                "ComplexityFrontiers.olean",
+                "MillenniumAndPrimes.olean",
+            ),
+            base_modules="Math.Algebra,Math.Lattice,Math.Homology,Math.Manifold,Math.Knot3D,Math.LieAlgebra,Math.Complexity,Math.ProofComplexity,Math.Combinatorics,Math.CryptoFoundations,Math.ComplexityFrontiers,Math.MillenniumAndPrimes",
+            chal_module="ChallengeFiniteForm",
+            chal_src_text=(
+                "import Math.ComplexityFrontiers\n"
+                "namespace Math.FiniteForm\n"
+                "open Math.ComplexityFrontiers\n"
+                "theorem dotInt_comm {n : Nat} (u v : Fin n → Int) :\n"
+                "    dotInt u v = dotInt v u := by\n"
+                "  sorry\n"
+                "end Math.FiniteForm\n"
+            ),
+            tamper_old="dotInt u v = dotInt v u",
+            tamper_new="dotInt u v ≤ dotInt v u",
+            theorem_names=("Math.FiniteForm.dotInt_comm",),
+            forbidden_imports=("Math.FiniteForm", "Math.Theory"),
+        )
+        rep_additive_spectrum = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.AdditiveSpectrum",
+            base_oleans=(
+                "Algebra.olean",
+                "Lattice.olean",
+                "Homology.olean",
+                "Manifold.olean",
+                "Knot3D.olean",
+                "LieAlgebra.olean",
+                "Complexity.olean",
+                "ProofComplexity.olean",
+                "Combinatorics.olean",
+                "CryptoFoundations.olean",
+                "ComplexityFrontiers.olean",
+                "MillenniumAndPrimes.olean",
+            ),
+            base_modules="Math.Algebra,Math.Lattice,Math.Homology,Math.Manifold,Math.Knot3D,Math.LieAlgebra,Math.Complexity,Math.ProofComplexity,Math.Combinatorics,Math.CryptoFoundations,Math.ComplexityFrontiers,Math.MillenniumAndPrimes",
+            chal_module="ChallengeAdditiveSpectrum",
+            chal_src_text=(
+                "namespace Math.AdditiveSpectrum\n"
+                "theorem walsh_butterfly_energy (x y : Int) :\n"
+                "    (x + y) * (x + y) + (x - y) * (x - y) = 2 * (x * x + y * y) := by\n"
+                "  sorry\n"
+                "end Math.AdditiveSpectrum\n"
+            ),
+            tamper_old="= 2 * (x * x + y * y)",
+            tamper_new="≤ 2 * (x * x + y * y)",
+            theorem_names=("Math.AdditiveSpectrum.walsh_butterfly_energy",),
+            forbidden_imports=("Math.AdditiveSpectrum", "Math.Theory"),
+        )
 
     summary: Dict[str, Any] = {
         "module": "Math.Theory",
@@ -523,6 +595,8 @@ def main() -> int:
             rep_crypto,
             rep_complexity_frontiers,
             rep_millennium,
+            rep_finite_form,
+            rep_additive_spectrum,
         ],
     }
     out_path = MATH_ROOT / "build" / "math_mdl_distill.json"

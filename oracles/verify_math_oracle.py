@@ -486,21 +486,12 @@ PERM_PRESETS = {
 }
 
 
-def verify_hunt_lean_cert(target: str, tdir: Path, lean_search: str) -> None:
-    cert_dir = tdir / f"cert_{target.replace('-', '_')}"
-    cert_dir.mkdir(parents=True, exist_ok=True)
-    cert_lean = cert_dir / "Cert.lean"
+def _compile_and_leancheck_cert(
+    label: str, cert_dir: Path, cert_lean: Path, lean_search: str
+) -> None:
     cert_olean = cert_dir / "Cert.olean"
-    res = subprocess.run(
-        [str(MATH_BIN), "hunt", target, "--out-lean", str(cert_lean)],
-        cwd=str(ROOT),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert res.returncode == 0, f"hunt {target} failed:\n{res.stderr}\n{res.stdout}"
     src = cert_lean.read_text(encoding="utf-8")
-    assert "sorry" not in src and "axiom" not in src, f"Forbidden token in {target} cert"
+    assert "sorry" not in src and "axiom" not in src, f"Forbidden token in {label} cert"
 
     env = dict(os.environ)
     env["LEAN_PATH"] = f"{cert_dir}:{lean_search}"
@@ -511,7 +502,7 @@ def verify_hunt_lean_cert(target: str, tdir: Path, lean_search: str) -> None:
         text=True,
         check=False,
     )
-    assert r1.returncode == 0, f"Lean compile failed on hunt {target}:\n{r1.stderr}\n{r1.stdout}"
+    assert r1.returncode == 0, f"Lean compile failed on {label}:\n{r1.stderr}\n{r1.stdout}"
 
     r2 = subprocess.run(
         [LEANCHECKER_BIN, "Cert"],
@@ -520,7 +511,138 @@ def verify_hunt_lean_cert(target: str, tdir: Path, lean_search: str) -> None:
         text=True,
         check=False,
     )
-    assert r2.returncode == 0, f"leanchecker failed on hunt {target}:\n{r2.stderr}\n{r2.stdout}"
+    assert r2.returncode == 0, f"leanchecker failed on {label}:\n{r2.stderr}\n{r2.stdout}"
+
+
+def verify_hunt_lean_cert(target: str, tdir: Path, lean_search: str) -> None:
+    cert_dir = tdir / f"cert_{target.replace('-', '_')}"
+    cert_dir.mkdir(parents=True, exist_ok=True)
+    cert_lean = cert_dir / "Cert.lean"
+    res = subprocess.run(
+        [str(MATH_BIN), "hunt", target, "--out-lean", str(cert_lean)],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"hunt {target} failed:\n{res.stderr}\n{res.stdout}"
+    _compile_and_leancheck_cert(f"hunt {target}", cert_dir, cert_lean, lean_search)
+
+
+def verify_emit_cert_lean(target: str, tdir: Path, lean_search: str) -> None:
+    cert_dir = tdir / f"emit_cert_{target.replace('-', '_')}"
+    cert_dir.mkdir(parents=True, exist_ok=True)
+    cert_lean = cert_dir / "Cert.lean"
+    res = subprocess.run(
+        [str(MATH_BIN), "emit-cert", target, str(cert_lean)],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, f"emit-cert {target} failed:\n{res.stderr}\n{res.stdout}"
+    _compile_and_leancheck_cert(f"emit-cert {target}", cert_dir, cert_lean, lean_search)
+
+
+def walsh_n4_exact(tt: int) -> Tuple[List[int], int, int, int]:
+    f = [-1 if ((tt >> x) & 1) else 1 for x in range(16)]
+    w = [
+        sum(f[x] * (-1 if ((a & x).bit_count() & 1) else 1) for x in range(16))
+        for a in range(16)
+    ]
+    max_abs = max(abs(val) for val in w)
+    parseval = sum(val * val for val in w)
+    is_bent = 1 if (max_abs == 4 and parseval == 256) else 0
+    return w, max_abs, parseval, is_bent
+
+
+def _fnv1a64(data: bytes) -> int:
+    h = 0xCBF29CE484222325
+    for b in data:
+        h ^= b
+        h = (h * 0x100000001B3) & 0xFFFFFFFFFFFFFFFF
+    return h
+
+
+def _read_canonical_varu64(buf: bytes, pos: int, end: int) -> Tuple[int, int]:
+    acc = 0
+    shift = 0
+    for i in range(10):
+        assert pos < end, "Truncated ULEB128"
+        b = buf[pos]
+        pos += 1
+        if i == 9:
+            assert b == 1, f"Non-canonical 10th byte {b}"
+            acc |= 1 << 63
+            return acc, pos
+        assert not (i > 0 and b == 0), "Non-canonical trailing zero varint byte"
+        acc |= (b & 0x7F) << shift
+        if (b & 0x80) == 0:
+            return acc, pos
+        shift += 7
+    raise AssertionError("Varint exceeded 10 bytes")
+
+
+def _zigzag_decode(zz: int) -> int:
+    val = (zz >> 1) ^ -(zz & 1)
+    if val >= (1 << 63):
+        val -= 1 << 64
+    return val
+
+
+def verify_packed_wire_roundtrip(
+    tdir: Path, kind: int, preset_id: int, exp_invariants: Sequence[int]
+) -> None:
+    bin_path = tdir / f"wire_{kind}_{preset_id}.bin"
+    r_pack = subprocess.run(
+        [str(MATH_BIN), "pack-wire", str(kind), str(preset_id), str(bin_path)],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r_pack.returncode == 0, f"pack-wire failed:\n{r_pack.stderr}\n{r_pack.stdout}"
+    raw = bin_path.read_bytes()
+    assert 20 <= len(raw) <= 80, f"Packed wire size out of [20, 80]: {len(raw)}"
+    assert raw[:4] == b"MTH2" and raw[4] == 1, f"Bad MTH2 header: {raw[:5]!r}"
+
+    body_len = len(raw) - 8
+    got_tag = int.from_bytes(raw[body_len:], "little")
+    assert got_tag == _fnv1a64(raw[:body_len]), "MTH2 FNV-1a64 trailer mismatch"
+
+    pos = 5
+    dec_kind, pos = _read_canonical_varu64(raw, pos, body_len)
+    dec_id, pos = _read_canonical_varu64(raw, pos, body_len)
+    _dec_flags, pos = _read_canonical_varu64(raw, pos, body_len)
+    dec_inv: List[int] = []
+    for _ in range(4):
+        zz, pos = _read_canonical_varu64(raw, pos, body_len)
+        dec_inv.append(_zigzag_decode(zz))
+    assert pos == body_len, f"Trailing unconsumed bytes: {pos} != {body_len}"
+    assert dec_kind == kind and dec_id == preset_id
+    assert tuple(dec_inv) == tuple(exp_invariants), f"Invariants mismatch: {dec_inv} != {exp_invariants}"
+
+    r_unp = subprocess.run(
+        [str(MATH_BIN), "unpack-wire", str(bin_path)],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r_unp.returncode == 0 and "OK" in r_unp.stdout, f"unpack-wire failed:\n{r_unp.stderr}\n{r_unp.stdout}"
+    inv_str = "[" + ",".join(str(x) for x in exp_invariants) + "]"
+    assert f"kind={kind} id={preset_id}" in r_unp.stdout and f"invariants={inv_str}" in r_unp.stdout, r_unp.stdout
+
+    trunc_path = tdir / f"wire_{kind}_{preset_id}_trunc.bin"
+    trunc_path.write_bytes(raw[:-1])
+    r_trunc = subprocess.run(
+        [str(MATH_BIN), "unpack-wire", str(trunc_path)],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r_trunc.returncode != 0, "Truncated wire was unexpectedly accepted!"
 
 
 def main() -> int:
@@ -641,7 +763,21 @@ def main() -> int:
             tier_counts[fr["tier"]] += 1
         assert tier_counts == {1: 5, 2: 4, 3: 3, 4: 4, 5: 5, 6: 4}, tier_counts
 
-        # 8. All 10 hunt Lean certificates compiled + leanchecked
+        # 8. Walsh-Hadamard (0x0356, 0x6996), packed MTH2 wire roundtrip & 11 Lean certs
+        for hex_tt, tt_val in (("0356", 0x0356), ("6996", 0x6996)):
+            _, exp_max, exp_pars, exp_bent = walsh_n4_exact(tt_val)
+            got_w = run_cli_json(["check-walsh", hex_tt], tdir / f"walsh_{hex_tt}.json")
+            assert got_w["tt"] == tt_val
+            assert got_w["max_abs"] == exp_max
+            assert got_w["parseval_sum"] == exp_pars == 256
+            assert got_w["is_bent"] == exp_bent
+
+        k3_exp = classify_lattice_exact(LATTICE_PRESETS["k3"])
+        verify_packed_wire_roundtrip(
+            tdir, 0, 6, (k3_exp["det"], k3_exp["signature"], k3_exp["b_plus"], k3_exp["b_minus"])
+        )
+        verify_packed_wire_roundtrip(tdir, 1, 1, (1, 1, -2, 14))
+
         for target in (
             "e8-separation",
             "k3-eleven-eighths",
@@ -655,11 +791,12 @@ def main() -> int:
             "collatz-27-goldbach",
         ):
             verify_hunt_lean_cert(target, tdir, lean_search)
+        verify_emit_cert_lean("walsh-bent-parseval", tdir, lean_search)
 
     print(
         "[Oracle] PASS | 8 lattices + 6 complexes + 24 dim/pi1 + 4 knots + 20 Lie Cartans + "
-        "5 perm/det + crypto(AES/ChaCha/Keccak/RSA) + NT + 25 frontier IDs + "
-        "10 Lean certs leanchecked (0 sorry, 0 axioms)"
+        "5 perm/det + crypto(AES/ChaCha/Keccak/RSA) + NT + 25 frontier IDs + Walsh/MTH2 wire + "
+        "11 Lean certs leanchecked (0 sorry, 0 axioms)"
     )
     return 0
 
