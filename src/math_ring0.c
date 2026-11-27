@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "math_core.h"
+#include "math_wire.h"
 
 /* ============================================================================
  * Ring-0 Freestanding Pure-GPR Helpers (Zero Libc, Zero Div/Mod Instructions)
@@ -871,8 +872,9 @@ static void build_boundary_mat(const math_simp_t lower[MATH_MAX_CX_F], uint32_t 
 }
 
 static void populate_complex_from_top(math_complex_t *cx, uint32_t num_v, uint32_t top_dim,
-                                      const math_simp_t *top_simps, uint32_t top_cnt) {
-    if (top_dim >= MATH_CX_DIMS) {
+                                      uint32_t top_verts, const math_simp_t *top_simps,
+                                      uint32_t top_cnt) {
+    if (top_dim >= MATH_CX_DIMS || top_verts == 0U || top_verts > MATH_CX_DIMS) {
         return;
     }
     math_simp_t simps[MATH_CX_DIMS][MATH_MAX_CX_F];
@@ -887,8 +889,8 @@ static void populate_complex_from_top(math_complex_t *cx, uint32_t num_v, uint32
     }
     for (uint32_t i = 0U; i < top_cnt; i++) {
         math_simp_t s = top_simps[i];
-        sort_simplex(&s, top_dim + 1U);
-        cnt[top_dim] = insert_unique_simp(simps[top_dim], cnt[top_dim], &s, top_dim + 1U);
+        sort_simplex(&s, top_verts);
+        cnt[top_dim] = insert_unique_simp(simps[top_dim], cnt[top_dim], &s, top_verts);
     }
     for (uint32_t d = top_dim; d >= 2U; d--) {
         for (uint32_t i = 0U; i < cnt[d]; i++) {
@@ -939,7 +941,7 @@ int math_preset_complex(uint32_t preset_id, math_complex_t *cx_out) {
             top[i].v[1] = s2_f[i][1];
             top[i].v[2] = s2_f[i][2];
         }
-        populate_complex_from_top(cx_out, 4U, 2U, top, 4U);
+        populate_complex_from_top(cx_out, 4U, 2U, 3U, top, 4U);
     } else if (preset_id == MATH_CX_T2) {
         uint32_t idx = 0U;
         for (uint32_t v = 0U; v < 7U; v++) {
@@ -955,7 +957,7 @@ int math_preset_complex(uint32_t preset_id, math_complex_t *cx_out) {
             top[idx].v[2] = (uint8_t)v3;
             idx++;
         }
-        populate_complex_from_top(cx_out, 7U, 2U, top, 14U);
+        populate_complex_from_top(cx_out, 7U, 2U, 3U, top, 14U);
     } else if (preset_id == MATH_CX_RP2) {
         static const uint8_t rp2_f[10][3] = {
             {0, 1, 2}, {0, 2, 3}, {0, 3, 4}, {0, 4, 5}, {0, 5, 1},
@@ -966,7 +968,7 @@ int math_preset_complex(uint32_t preset_id, math_complex_t *cx_out) {
             top[i].v[1] = rp2_f[i][1];
             top[i].v[2] = rp2_f[i][2];
         }
-        populate_complex_from_top(cx_out, 6U, 2U, top, 10U);
+        populate_complex_from_top(cx_out, 6U, 2U, 3U, top, 10U);
     } else if (preset_id == MATH_CX_KLEIN) {
         static const uint8_t k_f[18][3] = {
             {0, 3, 4}, {0, 1, 4}, {1, 4, 5}, {1, 2, 5}, {2, 3, 5}, {0, 2, 3},
@@ -978,7 +980,7 @@ int math_preset_complex(uint32_t preset_id, math_complex_t *cx_out) {
             top[i].v[1] = k_f[i][1];
             top[i].v[2] = k_f[i][2];
         }
-        populate_complex_from_top(cx_out, 9U, 2U, top, 18U);
+        populate_complex_from_top(cx_out, 9U, 2U, 3U, top, 18U);
     } else if (preset_id == MATH_CX_S3) {
         uint32_t idx = 0U;
         for (uint32_t skip = 0U; skip < 5U; skip++) {
@@ -990,7 +992,7 @@ int math_preset_complex(uint32_t preset_id, math_complex_t *cx_out) {
             }
             idx++;
         }
-        populate_complex_from_top(cx_out, 5U, 3U, top, 5U);
+        populate_complex_from_top(cx_out, 5U, 3U, 4U, top, 5U);
     } else if (preset_id == MATH_CX_S4) {
         uint32_t idx = 0U;
         for (uint32_t skip = 0U; skip < 6U; skip++) {
@@ -1002,7 +1004,7 @@ int math_preset_complex(uint32_t preset_id, math_complex_t *cx_out) {
             }
             idx++;
         }
-        populate_complex_from_top(cx_out, 6U, 4U, top, 6U);
+        populate_complex_from_top(cx_out, 6U, 4U, 5U, top, 6U);
     }
     return 0;
 }
@@ -1715,4 +1717,189 @@ int math_classify_frontier(uint32_t problem_id, math_frontier_res_t *out) {
     out->symbol = k_syms[problem_id];
     out->name = k_names[problem_id];
     return 0;
+}
+
+/* ============================================================================
+ * 9. Canonical Packed Binary Wire Codec ("MTH2"), Walsh-Hadamard & Gram Congruence
+ * ============================================================================ */
+
+int math_wire_encode_rec(const math_wire_rec_t *rec, uint8_t *out, size_t out_cap,
+                         size_t *out_len) {
+    if (rec == NULL || out == NULL || out_len == NULL) {
+        return -1;
+    }
+    if (out_cap < (size_t)MATH_WIRE_HEADER_BYTES + (size_t)MATH_WIRE_TAG_BYTES) {
+        return -1;
+    }
+    size_t body_cap = out_cap - (size_t)MATH_WIRE_TAG_BYTES;
+    flow_ir_wire_write_le32(out + 0U, MATH_WIRE_MAGIC);
+    out[4] = MATH_WIRE_VERSION;
+    size_t pos = (size_t)MATH_WIRE_HEADER_BYTES;
+    if (!flow_wire_put_varu64(out, body_cap, &pos, (uint64_t)rec->kind) ||
+        !flow_wire_put_varu64(out, body_cap, &pos, (uint64_t)rec->preset_id) ||
+        !flow_wire_put_varu64(out, body_cap, &pos, (uint64_t)rec->status_flags)) {
+        return -1;
+    }
+    for (size_t i = 0U; i < 4U; i++) {
+        uint64_t zz = math_wire_zigzag_encode(rec->invariants[i]);
+        if (!flow_wire_put_varu64(out, body_cap, &pos, zz)) {
+            return -1;
+        }
+    }
+    *out_len = flow_ir_wire_seal_trailer(out, pos);
+    return 0;
+}
+
+int math_wire_decode_rec(const uint8_t *in, size_t in_len, math_wire_rec_t *out) {
+    if (in == NULL || out == NULL) {
+        return -1;
+    }
+    if (in_len < (size_t)MATH_WIRE_MIN_BYTES) {
+        return -1;
+    }
+    if (flow_ir_wire_read_le32(in + 0U) != MATH_WIRE_MAGIC || in[4] != MATH_WIRE_VERSION) {
+        return -1;
+    }
+    if (in_len > (size_t)MATH_WIRE_MAX_BYTES) {
+        return -1;
+    }
+    size_t body_len = in_len - (size_t)MATH_WIRE_TAG_BYTES;
+    uint64_t expected_tag = flow_ir_wire_fnv1a64(in, body_len);
+    uint64_t got_tag = flow_ir_wire_read_le64(in + body_len);
+    if (got_tag != expected_tag) {
+        return -1;
+    }
+
+    size_t pos = (size_t)MATH_WIRE_HEADER_BYTES;
+    uint64_t kind64 = UINT64_C(0);
+    uint64_t id64 = UINT64_C(0);
+    uint64_t flags64 = UINT64_C(0);
+    if (!flow_wire_get_varu64(in, body_len, &pos, &kind64) || kind64 > (uint64_t)UINT32_MAX ||
+        !flow_wire_get_varu64(in, body_len, &pos, &id64) || id64 > (uint64_t)UINT32_MAX ||
+        !flow_wire_get_varu64(in, body_len, &pos, &flags64) || flags64 > (uint64_t)UINT32_MAX) {
+        return -1;
+    }
+    int64_t inv[4] = {0, 0, 0, 0};
+    for (size_t i = 0U; i < 4U; i++) {
+        uint64_t zz = UINT64_C(0);
+        if (!flow_wire_get_varu64(in, body_len, &pos, &zz)) {
+            return -1;
+        }
+        inv[i] = math_wire_zigzag_decode(zz);
+    }
+    if (pos != body_len) {
+        return -1;
+    }
+    math_memzero(out, sizeof(*out));
+    out->kind = (uint32_t)kind64;
+    out->preset_id = (uint32_t)id64;
+    out->status_flags = (uint32_t)flags64;
+    for (size_t i = 0U; i < 4U; i++) {
+        out->invariants[i] = inv[i];
+    }
+    out->tag = got_tag;
+    return 0;
+}
+
+int math_walsh_n4(uint16_t tt, int32_t out_w[16], int32_t *max_abs_out, uint32_t *parseval_out) {
+    if (out_w == NULL) {
+        return -1;
+    }
+    for (uint32_t x = 0U; x < 16U; x++) {
+        out_w[x] = ((((uint32_t)tt >> x) & UINT32_C(1)) != 0U) ? -1 : 1;
+    }
+    for (uint32_t step = 1U; step < 16U; step <<= 1U) {
+        uint32_t stride = step << 1U;
+        for (uint32_t i = 0U; i < 16U; i += stride) {
+            for (uint32_t j = 0U; j < step; j++) {
+                int32_t u = out_w[i + j];
+                int32_t v = out_w[i + j + step];
+                out_w[i + j] = u + v;
+                out_w[i + j + step] = u - v;
+            }
+        }
+    }
+    int32_t max_abs = 0;
+    uint32_t parseval = 0U;
+    for (uint32_t a = 0U; a < 16U; a++) {
+        int32_t w = out_w[a];
+        int32_t av = (w < 0) ? -w : w;
+        if (av > max_abs) {
+            max_abs = av;
+        }
+        uint32_t uav = (uint32_t)av;
+        parseval += uav * uav;
+    }
+    if (max_abs_out != NULL) {
+        *max_abs_out = max_abs;
+    }
+    if (parseval_out != NULL) {
+        *parseval_out = parseval;
+    }
+    return 0;
+}
+
+int math_quadform_congruence_check(uint32_t n, const int64_t *q, const int64_t *u, const int64_t *v,
+                                   int64_t *lhs_out, int64_t *rhs_out) {
+    if (q == NULL || u == NULL || v == NULL || lhs_out == NULL || rhs_out == NULL || n == 0U ||
+        n > MATH_MAX_QUAD_N) {
+        return -1;
+    }
+    size_t nu = (size_t)(n & UINT32_C(15));
+    if (nu == 0U || nu > (size_t)MATH_MAX_QUAD_N) {
+        return -1;
+    }
+    math_i128 qu[MATH_MAX_QUAD_N][MATH_MAX_QUAD_N];
+    math_i128 g[MATH_MAX_QUAD_N][MATH_MAX_QUAD_N];
+    for (size_t i = 0U; i < nu; i++) {
+        for (size_t j = 0U; j < nu; j++) {
+            math_i128 acc = 0;
+            for (size_t k = 0U; k < nu; k++) {
+                acc += (math_i128)q[i * nu + k] * (math_i128)u[k * nu + j];
+            }
+            qu[i][j] = acc;
+        }
+    }
+    for (size_t a = 0U; a < nu; a++) {
+        for (size_t b = 0U; b < nu; b++) {
+            math_i128 acc = 0;
+            for (size_t i = 0U; i < nu; i++) {
+                acc += (math_i128)u[i * nu + a] * qu[i][b];
+            }
+            g[a][b] = acc;
+        }
+    }
+    math_i128 lhs = 0;
+    for (size_t a = 0U; a < nu; a++) {
+        math_i128 gv = 0;
+        for (size_t b = 0U; b < nu; b++) {
+            gv += g[a][b] * (math_i128)v[b];
+        }
+        lhs += (math_i128)v[a] * gv;
+    }
+
+    math_i128 uv[MATH_MAX_QUAD_N];
+    for (size_t i = 0U; i < nu; i++) {
+        math_i128 acc = 0;
+        for (size_t j = 0U; j < nu; j++) {
+            acc += (math_i128)u[i * nu + j] * (math_i128)v[j];
+        }
+        uv[i] = acc;
+    }
+    math_i128 rhs = 0;
+    for (size_t i = 0U; i < nu; i++) {
+        math_i128 q_uv = 0;
+        for (size_t j = 0U; j < nu; j++) {
+            q_uv += (math_i128)q[i * nu + j] * uv[j];
+        }
+        rhs += uv[i] * q_uv;
+    }
+
+    if (lhs < (math_i128)INT64_MIN || lhs > (math_i128)INT64_MAX || rhs < (math_i128)INT64_MIN ||
+        rhs > (math_i128)INT64_MAX) {
+        return -1;
+    }
+    *lhs_out = (int64_t)lhs;
+    *rhs_out = (int64_t)rhs;
+    return (lhs == rhs) ? 0 : -1;
 }
