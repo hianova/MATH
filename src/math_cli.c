@@ -726,9 +726,74 @@ static int run_selftest(void) {
         }
     }
 
+    /* T30: Pillar 15 Rothaus-Dillon n=6 Bent C1..C4 exact FWHT + MC={3,4,4,5} circuits */
+    {
+        static const uint32_t k_exp_mc[4] = {3U, 4U, 4U, 5U};
+        static const uint32_t k_exp_deg[4] = {2U, 3U, 3U, 3U};
+        for (uint32_t cid = 0U; cid < MATH_BENT6_COUNT; cid++) {
+            math_bent6_res_t br;
+            if (math_check_bent6_class(cid, &br) != 0 || br.is_bent != 1U || br.circuit_ok != 1U ||
+                br.mc_gates != k_exp_mc[cid] || br.alg_deg != k_exp_deg[cid] ||
+                br.nonlinearity != 28U || br.parseval_sum != UINT64_C(4096) ||
+                br.u2_sum != UINT64_C(262144)) {
+                fprintf(stderr, "FAIL T30 Bent6 C%u bent=%u circ=%u mc=%u deg=%u\n", cid + 1U,
+                        br.is_bent, br.circuit_ok, br.mc_gates, br.alg_deg);
+                fails++;
+            }
+        }
+    }
+
+    /* T31: Pillar 15 Gowers U^3 n=4 non-monotonicity & n=5 deg=4 blind-spot pairs */
+    {
+        uint64_t u2_4 = 0U, u3_4 = 0U, u2_3 = 0U, u3_3 = 0U;
+        if (math_gowers_u3_u64(4U, UINT32_C(0x0001), &u2_4, &u3_4, NULL) != 0 ||
+            math_gowers_u3_u64(4U, UINT32_C(0x0003), &u2_3, &u3_3, NULL) != 0 ||
+            u3_4 != UINT64_C(403456) || u3_3 != UINT64_C(360448) || u3_4 <= u3_3) {
+            fprintf(stderr, "FAIL T31a Gowers U3 n=4 non-monotonicity\n");
+            fails++;
+        }
+        for (uint32_t pid = 0U; pid < MATH_U3_PAIR_COUNT; pid++) {
+            math_u3_blind_spot_res_t ur;
+            if (math_check_u3_blind_spot_pair(pid, &ur) != 0 || ur.blind_spot_verified != 1U ||
+                ur.deg1 != 4U || ur.nl1 != 10U || ur.mc1 != 3U || ur.mc2 != 4U ||
+                ur.u2_1 != UINT64_C(102400) || ur.u3_1 != UINT64_C(7405568) ||
+                ur.u3_num1 != UINT64_C(231424)) {
+                fprintf(stderr, "FAIL T31b U3 blind-spot pair=%u ok=%u\n", pid,
+                        ur.blind_spot_verified);
+                fails++;
+            }
+        }
+    }
+
+    /* T32: Pillar 15 F_3^n Cap-Set zero-3AP checker (n=3:9, n=4:20, n=5:45) + 3AP rejection */
+    {
+        static const uint32_t k_dims[3] = {MATH_CAPSET_N3, MATH_CAPSET_N4, MATH_CAPSET_N5};
+        static const uint32_t k_sizes[3] = {9U, 20U, 45U};
+        uint32_t pts[MATH_CAPSET_MAX_LEN];
+        for (uint32_t idx = 0U; idx < 3U; idx++) {
+            uint32_t len = 0U;
+            math_capset_res_t cr;
+            if (math_preset_capset(k_dims[idx], pts, &len) != 0 || len != k_sizes[idx] ||
+                math_check_capset(k_dims[idx], pts, len, &cr) != 0 || cr.is_capset != 1U ||
+                cr.zero_3ap_ok != 1U) {
+                fprintf(stderr, "FAIL T32a Cap-Set n=%u len=%u ok=%u\n", k_dims[idx], len,
+                        cr.is_capset);
+                fails++;
+            }
+        }
+        static const uint32_t bad_3ap[3] = {0U, 1U, 2U};
+        math_capset_res_t bad_cr;
+        if (math_check_capset(3U, bad_3ap, 3U, &bad_cr) != 0 || bad_cr.zero_3ap_ok != 0U ||
+            bad_cr.is_capset != 0U) {
+            fprintf(stderr, "FAIL T32b Cap-Set 3AP rejection\n");
+            fails++;
+        }
+    }
+
     printf("[selftest] T1..T5(arith/det/lattice)=PASS T6..T11(snf/homology)=PASS "
            "T12..T14(surgery/schema)=PASS T15..T20(knots/lie/perm/atlas)=PASS "
-           "T21..T26(crypto/nt/frontier25)=PASS T27..T29(walsh/gram/wire)=PASS | fails=%d\n",
+           "T21..T26(crypto/nt/frontier25)=PASS T27..T29(walsh/gram/wire)=PASS "
+           "T30..T32(bent6/u3/capset)=PASS | fails=%d\n",
            fails);
     return (fails == 0) ? 0 : 1;
 }
@@ -883,9 +948,12 @@ int main(int argc, char **argv) {
             "  math check-nt          --mode <collatz|goldbach|twins> [--n <val>] [--out-json <p>]\n"
             "  math classify-frontier --id <0..24> [--out-json <p>]\n"
             "  math check-walsh       <hex_tt> [--out-json <p>]\n"
+            "  math check-bent6       --class <c1|c2|c3|c4> [--out-json <p>]\n"
+            "  math check-u3-blindspot --pair <0|1> [--out-json <p>]\n"
+            "  math check-capset      --n <3|4|5> [--out-json <p>]\n"
             "  math pack-wire         <kind> <id> <out.bin>\n"
             "  math unpack-wire       <in.bin>\n"
-            "  math emit-cert         walsh-bent-parseval <out.lean>\n"
+            "  math emit-cert         <walsh-bent-parseval|boolean-complexity> <out.lean>\n"
             "  math hunt <e8-separation|k3-eleven-eighths|rp2-torsion|dim7-exotic|trefoil-chiral|"
             "e8-lie-unimodular|perm-det-split|chacha20-rfc8439|rsa-factor-collapse|"
             "collatz-27-goldbach> [--out-lean <p>] [--out-json <p>]\n");
@@ -900,11 +968,13 @@ int main(int argc, char **argv) {
     const char *preset = NULL;
     const char *type_name = NULL;
     const char *mode_arg = NULL;
+    const char *class_arg = NULL;
     const char *out_json = NULL;
     const char *out_lean = NULL;
     uint32_t dim_val = 7U;
     uint32_t pi1_triv = 1U;
     uint32_t frontier_id = 0U;
+    uint32_t pair_id = 0U;
     uint64_t nt_n = 27U;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--preset") == 0 && i + 1 < argc) {
@@ -913,6 +983,8 @@ int main(int argc, char **argv) {
             type_name = argv[++i];
         } else if (strcmp(argv[i], "--mode") == 0 && i + 1 < argc) {
             mode_arg = argv[++i];
+        } else if (strcmp(argv[i], "--class") == 0 && i + 1 < argc) {
+            class_arg = argv[++i];
         } else if (strcmp(argv[i], "--out-json") == 0 && i + 1 < argc) {
             out_json = argv[++i];
         } else if (strcmp(argv[i], "--out-lean") == 0 && i + 1 < argc) {
@@ -923,6 +995,8 @@ int main(int argc, char **argv) {
             pi1_triv = (uint32_t)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--id") == 0 && i + 1 < argc) {
             frontier_id = (uint32_t)strtoul(argv[++i], NULL, 10);
+        } else if (strcmp(argv[i], "--pair") == 0 && i + 1 < argc) {
+            pair_id = (uint32_t)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--n") == 0 && i + 1 < argc) {
             nt_n = (uint64_t)strtoull(argv[++i], NULL, 10);
         }
@@ -1311,35 +1385,196 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    if (strcmp(cmd, "check-bent6") == 0) {
+        const char *cstr = (class_arg != NULL) ? class_arg : preset;
+        uint32_t cid = MATH_BENT6_COUNT;
+        if (cstr != NULL) {
+            if (strcmp(cstr, "c1") == 0 || strcmp(cstr, "C1") == 0 || strcmp(cstr, "1") == 0) {
+                cid = MATH_BENT6_C1;
+            } else if (strcmp(cstr, "c2") == 0 || strcmp(cstr, "C2") == 0 ||
+                       strcmp(cstr, "2") == 0) {
+                cid = MATH_BENT6_C2;
+            } else if (strcmp(cstr, "c3") == 0 || strcmp(cstr, "C3") == 0 ||
+                       strcmp(cstr, "3") == 0) {
+                cid = MATH_BENT6_C3;
+            } else if (strcmp(cstr, "c4") == 0 || strcmp(cstr, "C4") == 0 ||
+                       strcmp(cstr, "4") == 0) {
+                cid = MATH_BENT6_C4;
+            }
+        }
+        math_bent6_res_t br;
+        if (cid >= MATH_BENT6_COUNT || math_check_bent6_class(cid, &br) != 0) {
+            fprintf(stderr, "Unknown Bent6 class (expected c1|c2|c3|c4)\n");
+            return 1;
+        }
+        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
+        if (fp == NULL) {
+            return 1;
+        }
+        fprintf(fp,
+                "{\n"
+                "  \"class\": \"c%u\",\n"
+                "  \"tt_hex\": \"0x%016llx\",\n"
+                "  \"is_bent\": %u,\n"
+                "  \"alg_deg\": %u,\n"
+                "  \"nonlinearity\": %u,\n"
+                "  \"mc_gates\": %u,\n"
+                "  \"circuit_ok\": %u,\n"
+                "  \"parseval_sum\": %llu,\n"
+                "  \"u2_sum\": %llu\n"
+                "}\n",
+                cid + 1U, (unsigned long long)br.tt, br.is_bent, br.alg_deg, br.nonlinearity,
+                br.mc_gates, br.circuit_ok, (unsigned long long)br.parseval_sum,
+                (unsigned long long)br.u2_sum);
+        if (out_json != NULL) {
+            fclose(fp);
+        }
+        return 0;
+    }
+
+    if (strcmp(cmd, "check-u3-blindspot") == 0) {
+        math_u3_blind_spot_res_t ur;
+        if (pair_id >= MATH_U3_PAIR_COUNT || math_check_u3_blind_spot_pair(pair_id, &ur) != 0) {
+            fprintf(stderr, "Unknown U3 blind-spot pair (expected 0 or 1)\n");
+            return 1;
+        }
+        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
+        if (fp == NULL) {
+            return 1;
+        }
+        fprintf(fp,
+                "{\n"
+                "  \"pair\": %u,\n"
+                "  \"tt1_hex\": \"0x%08x\",\n"
+                "  \"tt2_hex\": \"0x%08x\",\n"
+                "  \"deg1\": %u,\n"
+                "  \"deg2\": %u,\n"
+                "  \"nl1\": %u,\n"
+                "  \"nl2\": %u,\n"
+                "  \"mc1\": %u,\n"
+                "  \"mc2\": %u,\n"
+                "  \"circuit1_ok\": %u,\n"
+                "  \"circuit2_ok\": %u,\n"
+                "  \"spectrum_match\": %u,\n"
+                "  \"u2_1\": %llu,\n"
+                "  \"u2_2\": %llu,\n"
+                "  \"u3_1\": %llu,\n"
+                "  \"u3_2\": %llu,\n"
+                "  \"u3_num1\": %llu,\n"
+                "  \"u3_num2\": %llu,\n"
+                "  \"blind_spot_verified\": %u\n"
+                "}\n",
+                ur.pair_id, ur.tt1, ur.tt2, ur.deg1, ur.deg2, ur.nl1, ur.nl2, ur.mc1, ur.mc2,
+                ur.circuit1_ok, ur.circuit2_ok, ur.spectrum_match, (unsigned long long)ur.u2_1,
+                (unsigned long long)ur.u2_2, (unsigned long long)ur.u3_1,
+                (unsigned long long)ur.u3_2, (unsigned long long)ur.u3_num1,
+                (unsigned long long)ur.u3_num2, ur.blind_spot_verified);
+        if (out_json != NULL) {
+            fclose(fp);
+        }
+        return 0;
+    }
+
+    if (strcmp(cmd, "check-capset") == 0) {
+        uint32_t dim_cs = (uint32_t)nt_n;
+        if (dim_cs < MATH_CAPSET_N3 || dim_cs > MATH_CAPSET_N5) {
+            fprintf(stderr, "Unsupported capset dimension (expected --n 3|4|5)\n");
+            return 1;
+        }
+        uint32_t pts[MATH_CAPSET_MAX_LEN];
+        uint32_t len = 0U;
+        math_capset_res_t cr;
+        if (math_preset_capset(dim_cs, pts, &len) != 0 ||
+            math_check_capset(dim_cs, pts, len, &cr) != 0) {
+            return 1;
+        }
+        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
+        if (fp == NULL) {
+            return 1;
+        }
+        fprintf(fp,
+                "{\n"
+                "  \"n\": %u,\n"
+                "  \"size\": %u,\n"
+                "  \"strictly_inc\": %u,\n"
+                "  \"bounds_ok\": %u,\n"
+                "  \"zero_3ap_ok\": %u,\n"
+                "  \"is_capset\": %u,\n"
+                "  \"points\": [",
+                cr.n, cr.size, cr.strictly_inc, cr.bounds_ok, cr.zero_3ap_ok, cr.is_capset);
+        for (uint32_t i = 0U; i < len; i++) {
+            fprintf(fp, "%s%u", (i > 0U) ? ", " : "", pts[i]);
+        }
+        fprintf(fp, "]\n}\n");
+        if (out_json != NULL) {
+            fclose(fp);
+        }
+        return 0;
+    }
+
     if (strcmp(cmd, "emit-cert") == 0) {
         if (argc < 4) {
-            fprintf(stderr, "Usage: math emit-cert walsh-bent-parseval <out.lean>\n");
+            fprintf(stderr,
+                    "Usage: math emit-cert <walsh-bent-parseval|boolean-complexity> <out.lean>\n");
             return 1;
         }
-        if (strcmp(argv[2], "walsh-bent-parseval") != 0) {
-            fprintf(stderr, "Unknown emit-cert target: %s\n", argv[2]);
-            return 1;
+        if (strcmp(argv[2], "walsh-bent-parseval") == 0) {
+            int32_t bent_w[16], par_w[16];
+            int32_t bent_max = 0, par_max = 0;
+            uint32_t bent_pars = 0U, par_pars = 0U;
+            if (math_walsh_n4(UINT16_C(0x0356), bent_w, &bent_max, &bent_pars) != 0 ||
+                math_walsh_n4(UINT16_C(0x6996), par_w, &par_max, &par_pars) != 0) {
+                return 1;
+            }
+            FILE *fl = fopen(argv[3], "w");
+            if (fl == NULL) {
+                fprintf(stderr, "Cannot open output cert: %s\n", argv[3]);
+                return 1;
+            }
+            int rc = math_emit_cert_walsh_bent(fl, bent_w, bent_max, bent_pars, par_w, par_max,
+                                               par_pars);
+            fclose(fl);
+            if (rc != 0) {
+                return 1;
+            }
+            printf("[emit-cert] walsh-bent-parseval -> %s OK\n", argv[3]);
+            return 0;
         }
-        int32_t bent_w[16], par_w[16];
-        int32_t bent_max = 0, par_max = 0;
-        uint32_t bent_pars = 0U, par_pars = 0U;
-        if (math_walsh_n4(UINT16_C(0x0356), bent_w, &bent_max, &bent_pars) != 0 ||
-            math_walsh_n4(UINT16_C(0x6996), par_w, &par_max, &par_pars) != 0) {
-            return 1;
+        if (strcmp(argv[2], "boolean-complexity") == 0) {
+            math_bent6_res_t bent[4];
+            for (uint32_t cid = 0U; cid < 4U; cid++) {
+                if (math_check_bent6_class(cid, &bent[cid]) != 0) {
+                    return 1;
+                }
+            }
+            math_u3_blind_spot_res_t pair1;
+            if (math_check_u3_blind_spot_pair(0U, &pair1) != 0) {
+                return 1;
+            }
+            math_capset_res_t cap[3];
+            uint32_t pts[MATH_CAPSET_MAX_LEN];
+            for (uint32_t idx = 0U; idx < 3U; idx++) {
+                uint32_t len = 0U;
+                if (math_preset_capset(MATH_CAPSET_N3 + idx, pts, &len) != 0 ||
+                    math_check_capset(MATH_CAPSET_N3 + idx, pts, len, &cap[idx]) != 0) {
+                    return 1;
+                }
+            }
+            FILE *fl = fopen(argv[3], "w");
+            if (fl == NULL) {
+                fprintf(stderr, "Cannot open output cert: %s\n", argv[3]);
+                return 1;
+            }
+            int rc = math_emit_cert_boolean_complexity(fl, bent, &pair1, cap);
+            fclose(fl);
+            if (rc != 0) {
+                return 1;
+            }
+            printf("[emit-cert] boolean-complexity -> %s OK\n", argv[3]);
+            return 0;
         }
-        FILE *fl = fopen(argv[3], "w");
-        if (fl == NULL) {
-            fprintf(stderr, "Cannot open output cert: %s\n", argv[3]);
-            return 1;
-        }
-        int rc =
-            math_emit_cert_walsh_bent(fl, bent_w, bent_max, bent_pars, par_w, par_max, par_pars);
-        fclose(fl);
-        if (rc != 0) {
-            return 1;
-        }
-        printf("[emit-cert] walsh-bent-parseval -> %s OK\n", argv[3]);
-        return 0;
+        fprintf(stderr, "Unknown emit-cert target: %s\n", argv[2]);
+        return 1;
     }
 
     if (strcmp(cmd, "hunt") == 0 && argc >= 3) {

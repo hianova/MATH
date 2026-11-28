@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-MATH v1.0.0 — INFO v1.1 Lean Proof-DAG Distillation, .infp v2 Codec & Isolated Replay
+MATH v1.6.0 — INFO v1.1 Lean Proof-DAG Distillation, .infp v2 Codec & Isolated Replay
 =====================================================================================
 Bridges `MATH` and `INFO` (`../INFO`):
-  1. Audits the complete 7-pillar `Math.Theory` tower (`86` theorems) via `info_lean_distill.py`:
-     - enforces `dead_fields == 0` and `unused_hyps == 0`;
+  1. Audits the complete 17-pillar `Math.Theory` tower via `info_lean_distill.py`:
+     - enforces `dead_fields == 0` and `unused_hyps == 0` across all 17 pillars;
      - measures Proof Tree -> DAG sharing factor and Ring-0 `INFO_LANG_LEAN_EXPR` MDL.
-  2. Packs BOTH `Math.Manifold` and `Math.Complexity` kernel Proof-DAGs into `.infp v2`,
+  2. Packs kernel Proof-DAGs into `.infp v2`,
      decompresses via zero-heap `INFO/build/info_decomp` verifying 100% SHA-256 identity,
      and confirms `.infp v2` strictly beats `gzip -9` and `lzma -9`.
   3. Runs isolated `verify-dag` (target `.olean` physically absent!) AND isolated `Challenge`
-     `verify-contract` + negative type-tamper rejection on BOTH `Math.Manifold` and `Math.Complexity`.
+     `verify-contract` + negative type-tamper rejection across 12 modules including
+     `Math.BooleanComplexity`, `Math.SboxComplexity`, and `Math.ExtremalWitnesses`.
 """
 
 from __future__ import annotations
@@ -242,9 +243,9 @@ def main() -> int:
     olean_bytes = sum(p.stat().st_size for p in olean_files)
     raw_src_bytes = sum(p.stat().st_size for p in src_files)
 
-    # 1. Full 14-pillar MATH tower audit via INFO proof-DAG distiller
+    # 1. Full 17-pillar MATH tower audit via INFO proof-DAG distiller
     #    Pillars 1-9 (`Math.Combinatorics`, prefix `Math`) fit cleanly inside INFO's 2MB CLI cap,
-    #    while Pillars 10-14 are audited per-module so all 14 pillars enforce dead_fields=0 & unused_hyps=0.
+    #    while Pillars 10-17 are audited per-module so all 17 pillars enforce dead_fields=0 & unused_hyps=0.
     pillar_audits = [
         ("Math.Combinatorics", "Math"),
         ("Math.CryptoFoundations", "Math.CryptoFoundations"),
@@ -252,6 +253,9 @@ def main() -> int:
         ("Math.MillenniumAndPrimes", "Math.MillenniumAndPrimes"),
         ("Math.FiniteForm", "Math.FiniteForm"),
         ("Math.AdditiveSpectrum", "Math.AdditiveSpectrum"),
+        ("Math.BooleanComplexity", "Math.BooleanComplexity"),
+        ("Math.SboxComplexity", "Math.SboxComplexity"),
+        ("Math.ExtremalWitnesses", "Math.ExtremalWitnesses"),
     ]
     dead_fields: List[Any] = []
     unused_hyps: List[Any] = []
@@ -578,6 +582,99 @@ def main() -> int:
             theorem_names=("Math.AdditiveSpectrum.walsh_butterfly_energy",),
             forbidden_imports=("Math.AdditiveSpectrum", "Math.Theory"),
         )
+        rep_boolean_complexity = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.BooleanComplexity",
+            base_oleans=(
+                "Algebra.olean",
+                "Lattice.olean",
+                "Homology.olean",
+                "Manifold.olean",
+                "Knot3D.olean",
+                "LieAlgebra.olean",
+                "Complexity.olean",
+                "ProofComplexity.olean",
+                "Combinatorics.olean",
+                "CryptoFoundations.olean",
+                "ComplexityFrontiers.olean",
+                "MillenniumAndPrimes.olean",
+                "AdditiveSpectrum.olean",
+            ),
+            base_modules="Math.Algebra,Math.Lattice,Math.Homology,Math.Manifold,Math.Knot3D,Math.LieAlgebra,Math.Complexity,Math.ProofComplexity,Math.Combinatorics,Math.CryptoFoundations,Math.ComplexityFrontiers,Math.MillenniumAndPrimes,Math.AdditiveSpectrum",
+            chal_module="ChallengeBooleanComplexity",
+            chal_src_text=(
+                "import Math.AdditiveSpectrum\n"
+                "namespace Math.BooleanComplexity\n"
+                "open Math.AdditiveSpectrum\n"
+                "theorem rothaus_dillon_C1_walsh_flat :\n"
+                "    ∀ a : Fin 64, (walshCoeff 6 (signBoolFun 6 0x8777788878887888) a).natAbs = 8 := by\n"
+                "  sorry\n"
+                "end Math.BooleanComplexity\n"
+            ),
+            tamper_old="natAbs = 8",
+            tamper_new="natAbs ≤ 8",
+            theorem_names=("Math.BooleanComplexity.rothaus_dillon_C1_walsh_flat",),
+            forbidden_imports=("Math.BooleanComplexity", "Math.Theory"),
+        )
+        rep_sbox_complexity = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.SboxComplexity",
+            base_oleans=(),
+            base_modules="Init",
+            chal_module="ChallengeSboxComplexity",
+            chal_src_text=(
+                "namespace Math.SboxComplexity\n"
+                "theorem present_4bit_sbox_mc4_init :\n"
+                "    ∃ (gates : List (Nat × Nat)) (outMasks : List Nat),\n"
+                "      gates.length = 4 ∧\n"
+                "      outMasks.length = 4 ∧\n"
+                "      (∀ x : Fin 16,\n"
+                "        let xorMask := fun (ws : List Bool) (m : Nat) =>\n"
+                "          (List.range ws.length).foldl\n"
+                "            (fun acc i => if m.testBit i then xor acc (ws.getD i false) else acc) false\n"
+                "        let ws := gates.foldl\n"
+                "          (fun acc g => acc ++ [xorMask acc g.1 && xorMask acc g.2])\n"
+                "          (true :: (List.range 4).map (fun i => x.val.testBit i))\n"
+                "        outMasks.map (xorMask ws) =\n"
+                "          ([0x659a, 0xa74c, 0x3687, 0xed9] : List Nat).map (fun t => t.testBit x.val)) := by\n"
+                "  sorry\n"
+                "end Math.SboxComplexity\n"
+            ),
+            tamper_old="gates.length = 4",
+            tamper_new="gates.length = 3",
+            theorem_names=("Math.SboxComplexity.present_4bit_sbox_mc4_init",),
+            forbidden_imports=("Math.SboxComplexity", "Math.Theory"),
+        )
+        rep_extremal_witnesses = run_isolated_module_replay(
+            tdir=tdir,
+            lean_bin=lean_bin,
+            lean_path=lean_path,
+            math_lean_dir=math_lean_dir,
+            module_name="Math.ExtremalWitnesses",
+            base_oleans=(),
+            base_modules="Init",
+            chal_module="ChallengeExtremalWitnesses",
+            chal_src_text=(
+                "namespace Math.ExtremalWitnesses\n"
+                "theorem schur_S5_ge_160_init :\n"
+                "    ∃ col : Nat → Nat,\n"
+                "      (∀ x : Nat, 1 ≤ x → x ≤ 160 → col x < 5) ∧\n"
+                "      (∀ x y z : Nat, 1 ≤ x → 1 ≤ y → x + y = z → z ≤ 160 →\n"
+                "        ¬ (col x = col y ∧ col y = col z)) := by\n"
+                "  sorry\n"
+                "end Math.ExtremalWitnesses\n"
+            ),
+            tamper_old="x ≤ 160",
+            tamper_new="x ≤ 161",
+            theorem_names=("Math.ExtremalWitnesses.schur_S5_ge_160_init",),
+            forbidden_imports=("Math.ExtremalWitnesses", "Math.Theory"),
+        )
 
     summary: Dict[str, Any] = {
         "module": "Math.Theory",
@@ -597,6 +694,9 @@ def main() -> int:
             rep_millennium,
             rep_finite_form,
             rep_additive_spectrum,
+            rep_boolean_complexity,
+            rep_sbox_complexity,
+            rep_extremal_witnesses,
         ],
     }
     out_path = MATH_ROOT / "build" / "math_mdl_distill.json"
@@ -613,7 +713,7 @@ def main() -> int:
             f"(SHA256={rep['sha256'][:12]}..)"
         )
         print(f"    {rep['verify_dag']}")
-        print(f"    {rep['verify_contract']} | Tamper (< -> <=) REJECTED")
+        print(f"    {rep['verify_contract']} | Tamper REJECTED")
     return 0
 
 

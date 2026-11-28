@@ -1322,4 +1322,10 @@ theorem capset_n5_optimal_45 :
   have hCheck : checkPairsMask 5 (listToMask capSet5) capSet5 = true := by decide
   exact ⟨rfl, isCapSet_of_cert 5 capSet5 hInc hBound hCheck⟩
 
+/-- 23. Standalone `C1` Rothaus-Dillon Bent flatness (`|W(a)| = 8` for all `a : Fin 64`),
+        using only `Math.AdditiveSpectrum` signatures for isolated Challenge replay. -/
+theorem rothaus_dillon_C1_walsh_flat :
+    ∀ a : Fin 64, (walshCoeff 6 (signBoolFun 6 0x8777788878887888) a).natAbs = 8 :=
+  rothaus_dillon_C1_bent_and_mc3.1
+
 end Math.BooleanComplexity

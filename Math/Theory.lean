@@ -1,10 +1,11 @@
 /-
-  Math.Theory — Complete 15-Pillar Pure-Init Mathematical Classification & Frontier Atlas Tower
+  Math.Theory — Complete 17-Pillar Pure-Init Mathematical Classification & Frontier Atlas Tower
   =============================================================================================
-  Umbrella export re-exporting all 15 pillars (`Math.Algebra` + `Math.Lattice` + `Math.Homology` +
+  Umbrella export re-exporting all 17 pillars (`Math.Algebra` + `Math.Lattice` + `Math.Homology` +
   `Math.Manifold` + `Math.Knot3D` + `Math.LieAlgebra` + `Math.Complexity` + `Math.ProofComplexity` +
   `Math.Combinatorics` + `Math.CryptoFoundations` + `Math.ComplexityFrontiers` +
-  `Math.MillenniumAndPrimes` + `Math.FiniteForm` + `Math.AdditiveSpectrum` + `Math.BooleanComplexity`).
+  `Math.MillenniumAndPrimes` + `Math.FiniteForm` + `Math.AdditiveSpectrum` + `Math.BooleanComplexity` +
+  `Math.SboxComplexity` + `Math.ExtremalWitnesses`).
   Zero IO, zero `sorryAx`, zero `Lean.ofReduceBool`.
 -/
 import Math.Algebra
@@ -22,3 +23,5 @@ import Math.MillenniumAndPrimes
 import Math.FiniteForm
 import Math.AdditiveSpectrum
 import Math.BooleanComplexity
+import Math.SboxComplexity
+import Math.ExtremalWitnesses

@@ -544,16 +544,80 @@ def verify_emit_cert_lean(target: str, tdir: Path, lean_search: str) -> None:
     _compile_and_leancheck_cert(f"emit-cert {target}", cert_dir, cert_lean, lean_search)
 
 
-def walsh_n4_exact(tt: int) -> Tuple[List[int], int, int, int]:
-    f = [-1 if ((tt >> x) & 1) else 1 for x in range(16)]
+def walsh_n_exact(n: int, tt: int) -> Tuple[List[int], int, int, int]:
+    size = 1 << n
+    f = [-1 if ((tt >> x) & 1) else 1 for x in range(size)]
     w = [
-        sum(f[x] * (-1 if ((a & x).bit_count() & 1) else 1) for x in range(16))
-        for a in range(16)
+        sum(f[x] * (-1 if ((a & x).bit_count() & 1) else 1) for x in range(size))
+        for a in range(size)
     ]
     max_abs = max(abs(val) for val in w)
     parseval = sum(val * val for val in w)
+    u2_sum = sum(val ** 4 for val in w)
+    return w, max_abs, parseval, u2_sum
+
+
+def walsh_n4_exact(tt: int) -> Tuple[List[int], int, int, int]:
+    w, max_abs, parseval, _ = walsh_n_exact(4, tt)
     is_bent = 1 if (max_abs == 4 and parseval == 256) else 0
     return w, max_abs, parseval, is_bent
+
+
+def alg_deg_exact(n: int, tt: int) -> int:
+    size = 1 << n
+    anf = [(tt >> x) & 1 for x in range(size)]
+    for bit in range(n):
+        step = 1 << bit
+        for mask in range(size):
+            if mask & step:
+                anf[mask] ^= anf[mask ^ step]
+    return max((mask.bit_count() for mask in range(size) if anf[mask]), default=0)
+
+
+def gowers_u3_exact(n: int, tt: int) -> Tuple[int, int, int]:
+    size = 1 << n
+    _, _, _, u2 = walsh_n_exact(n, tt)
+    u3 = 0
+    for h in range(size):
+        d_tt = 0
+        for x in range(size):
+            if ((tt >> x) & 1) ^ ((tt >> (x ^ h)) & 1):
+                d_tt |= 1 << x
+        _, _, _, hu2 = walsh_n_exact(n, d_tt)
+        u3 += hu2
+    return u2, u3, u3 // size
+
+
+def eval_mc_circuit_exact(num_inputs: int, gates: Sequence[Tuple[int, int]], out_mask: int, x: int) -> int:
+    wires = 1 | ((x & ((1 << num_inputs) - 1)) << 1)
+    for j, (lhs_m, rhs_m) in enumerate(gates):
+        lhs = (wires & lhs_m).bit_count() & 1
+        rhs = (wires & rhs_m).bit_count() & 1
+        if lhs and rhs:
+            wires |= 1 << (num_inputs + 1 + j)
+    return (wires & out_mask).bit_count() & 1
+
+
+def is_capset_exact(n: int, pts: Sequence[int]) -> bool:
+    if len(pts) != len(set(pts)) or any(x < 0 or x >= 3 ** n for x in pts):
+        return False
+    pt_set = set(pts)
+    for x in pts:
+        for y in pts:
+            if x == y:
+                continue
+            z = 0
+            pow3 = 1
+            tx, ty = x, y
+            for _ in range(n):
+                d = (6 - ((tx % 3) + (ty % 3))) % 3
+                z += d * pow3
+                tx //= 3
+                ty //= 3
+                pow3 *= 3
+            if z in pt_set:
+                return False
+    return True
 
 
 def _fnv1a64(data: bytes) -> int:
@@ -792,11 +856,53 @@ def main() -> int:
         ):
             verify_hunt_lean_cert(target, tdir, lean_search)
         verify_emit_cert_lean("walsh-bent-parseval", tdir, lean_search)
+        verify_emit_cert_lean("boolean-complexity", tdir, lean_search)
+
+        # 9. Pillar 15: Rothaus-Dillon n=6 Bent C1..C4, Gowers U^3 blind spots & F_3^n Cap-Sets
+        bent6_specs = {
+            "c1": (0x8777788878887888, 2, 3, [(38, 80), (40, 66), (46, 82)], 898),
+            "c2": (0x16BCDA70E64C2A80, 3, 4, [(8, 118), (10, 52), (12, 310), (6, 784)], 1412),
+            "c3": (0xAD346EC461F8A208, 3, 4, [(2, 44), (22, 36), (4, 456), (30, 38)], 1666),
+            "c4": (0x2A4CE9BC1970DA80, 3, 5, [(8, 16), (8, 52), (10, 18), (16, 42), (156, 1610)], 2954),
+        }
+        for cname, (tt, exp_deg, exp_mc, gates, out_mask) in bent6_specs.items():
+            w, max_abs, pars, u2 = walsh_n_exact(6, tt)
+            assert max_abs == 8 and all(abs(val) == 8 for val in w)
+            assert pars == 4096 and u2 == 262144
+            assert alg_deg_exact(6, tt) == exp_deg
+            assert all(eval_mc_circuit_exact(6, gates, out_mask, x) == ((tt >> x) & 1) for x in range(64))
+            got_b = run_cli_json(["check-bent6", "--class", cname], tdir / f"bent6_{cname}.json")
+            assert got_b["is_bent"] == 1 and got_b["circuit_ok"] == 1
+            assert got_b["alg_deg"] == exp_deg and got_b["mc_gates"] == exp_mc
+            assert got_b["nonlinearity"] == 28 and got_b["parseval_sum"] == 4096 and got_b["u2_sum"] == 262144
+
+        u3_pairs = [
+            (0x0003996C, [(22, 32), (98, 16), (136, 106)], 316, 0x00CACAA0, [(56, 38), (8, 116), (78, 152), (56, 314)], 688),
+            (0xF8887000, [(8, 16), (6, 98), (96, 132)], 320, 0x62E240C0, [(2, 20), (50, 70), (122, 138), (182, 262)], 710),
+        ]
+        for pid, (tt1, g1, o1, tt2, g2, o2) in enumerate(u3_pairs):
+            w1, m1, _, _ = walsh_n_exact(5, tt1)
+            w2, m2, _, _ = walsh_n_exact(5, tt2)
+            assert sorted(abs(v) for v in w1) == sorted(abs(v) for v in w2)
+            assert m1 == m2 == 12
+            assert alg_deg_exact(5, tt1) == alg_deg_exact(5, tt2) == 4
+            assert gowers_u3_exact(5, tt1) == gowers_u3_exact(5, tt2) == (102400, 7405568, 231424)
+            assert all(eval_mc_circuit_exact(5, g1, o1, x) == ((tt1 >> x) & 1) for x in range(32))
+            assert all(eval_mc_circuit_exact(5, g2, o2, x) == ((tt2 >> x) & 1) for x in range(32))
+            got_u = run_cli_json(["check-u3-blindspot", "--pair", str(pid)], tdir / f"u3_pair_{pid}.json")
+            assert got_u["blind_spot_verified"] == 1 and got_u["mc1"] == 3 and got_u["mc2"] == 4
+            assert got_u["u2_1"] == 102400 and got_u["u3_1"] == 7405568 and got_u["u3_num1"] == 231424
+
+        for dim_cs, exp_sz in ((3, 9), (4, 20), (5, 45)):
+            got_cs = run_cli_json(["check-capset", "--n", str(dim_cs)], tdir / f"capset_{dim_cs}.json")
+            assert got_cs["is_capset"] == 1 and got_cs["size"] == exp_sz
+            pts = got_cs["points"]
+            assert isinstance(pts, list) and len(pts) == exp_sz and is_capset_exact(dim_cs, pts)
 
     print(
         "[Oracle] PASS | 8 lattices + 6 complexes + 24 dim/pi1 + 4 knots + 20 Lie Cartans + "
         "5 perm/det + crypto(AES/ChaCha/Keccak/RSA) + NT + 25 frontier IDs + Walsh/MTH2 wire + "
-        "11 Lean certs leanchecked (0 sorry, 0 axioms)"
+        "Pillar 15(Bent6 C1..C4/Gowers U3/CapSet F3^3..5) + 12 Lean certs leanchecked (0 sorry, 0 axioms)"
     )
     return 0
 

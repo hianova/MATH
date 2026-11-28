@@ -1802,39 +1802,12 @@ int math_wire_decode_rec(const uint8_t *in, size_t in_len, math_wire_rec_t *out)
 }
 
 int math_walsh_n4(uint16_t tt, int32_t out_w[16], int32_t *max_abs_out, uint32_t *parseval_out) {
-    if (out_w == NULL) {
+    uint64_t pars64 = UINT64_C(0);
+    if (math_fwht_u64_tt(4U, (uint64_t)tt, out_w, max_abs_out, &pars64, NULL) != 0) {
         return -1;
     }
-    for (uint32_t x = 0U; x < 16U; x++) {
-        out_w[x] = ((((uint32_t)tt >> x) & UINT32_C(1)) != 0U) ? -1 : 1;
-    }
-    for (uint32_t step = 1U; step < 16U; step <<= 1U) {
-        uint32_t stride = step << 1U;
-        for (uint32_t i = 0U; i < 16U; i += stride) {
-            for (uint32_t j = 0U; j < step; j++) {
-                int32_t u = out_w[i + j];
-                int32_t v = out_w[i + j + step];
-                out_w[i + j] = u + v;
-                out_w[i + j + step] = u - v;
-            }
-        }
-    }
-    int32_t max_abs = 0;
-    uint32_t parseval = 0U;
-    for (uint32_t a = 0U; a < 16U; a++) {
-        int32_t w = out_w[a];
-        int32_t av = (w < 0) ? -w : w;
-        if (av > max_abs) {
-            max_abs = av;
-        }
-        uint32_t uav = (uint32_t)av;
-        parseval += uav * uav;
-    }
-    if (max_abs_out != NULL) {
-        *max_abs_out = max_abs;
-    }
     if (parseval_out != NULL) {
-        *parseval_out = parseval;
+        *parseval_out = (uint32_t)pars64;
     }
     return 0;
 }
@@ -1902,4 +1875,458 @@ int math_quadform_congruence_check(uint32_t n, const int64_t *q, const int64_t *
     *lhs_out = (int64_t)lhs;
     *rhs_out = (int64_t)rhs;
     return (lhs == rhs) ? 0 : -1;
+}
+
+/* ============================================================================
+ * 10. Pillar 15: GF(2) MC Circuits, n<=6 FWHT, Gowers U^3 & F_3^n Cap-Sets
+ * ============================================================================ */
+
+static uint32_t pop_parity_u32(uint32_t v) {
+    uint32_t p = UINT32_C(0);
+    while (v != UINT32_C(0)) {
+        p ^= (v & UINT32_C(1));
+        v >>= 1U;
+    }
+    return p;
+}
+
+static uint32_t popcount_u32(uint32_t v) {
+    uint32_t c = UINT32_C(0);
+    while (v != UINT32_C(0)) {
+        c += (v & UINT32_C(1));
+        v >>= 1U;
+    }
+    return c;
+}
+
+static void fwht_u64_tt_unchecked(uint32_t n, uint64_t tt, int32_t *out_w, int32_t *max_abs_out,
+                                  uint64_t *parseval_out, uint64_t *u2_sum_out) {
+    uint32_t len = UINT32_C(1) << n;
+    for (uint32_t x = 0U; x < len; x++) {
+        out_w[x] = (((tt >> x) & UINT64_C(1)) != UINT64_C(0)) ? -1 : 1;
+    }
+    for (uint32_t step = 1U; step < len; step <<= 1U) {
+        uint32_t stride = step << 1U;
+        for (uint32_t i = 0U; i < len; i += stride) {
+            for (uint32_t j = 0U; j < step; j++) {
+                int32_t u = out_w[i + j];
+                int32_t v = out_w[i + j + step];
+                out_w[i + j] = (int32_t)((uint32_t)u + (uint32_t)v);
+                out_w[i + j + step] = (int32_t)((uint32_t)u - (uint32_t)v);
+            }
+        }
+    }
+    int32_t max_abs = 0;
+    uint64_t parseval = UINT64_C(0);
+    uint64_t u2 = UINT64_C(0);
+    for (uint32_t a = 0U; a < len; a++) {
+        int32_t w = out_w[a];
+        uint32_t uav = (w < 0) ? (UINT32_C(0) - (uint32_t)w) : (uint32_t)w;
+        int32_t av = (int32_t)uav;
+        if (av > max_abs) {
+            max_abs = av;
+        }
+        uint64_t w2 = (uint64_t)uav * (uint64_t)uav;
+        parseval += w2;
+        u2 += w2 * w2;
+    }
+    if (max_abs_out != NULL) {
+        *max_abs_out = max_abs;
+    }
+    if (parseval_out != NULL) {
+        *parseval_out = parseval;
+    }
+    if (u2_sum_out != NULL) {
+        *u2_sum_out = u2;
+    }
+}
+
+int math_fwht_u64_tt(uint32_t n, uint64_t tt, int32_t *out_w, int32_t *max_abs_out,
+                     uint64_t *parseval_out, uint64_t *u2_sum_out) {
+    if (out_w == NULL || n == 0U || n > 6U) {
+        return -1;
+    }
+    fwht_u64_tt_unchecked(n, tt, out_w, max_abs_out, parseval_out, u2_sum_out);
+    return 0;
+}
+
+uint32_t math_alg_deg_u64(uint32_t n, uint64_t tt) {
+    if (n == 0U || n > 6U) {
+        return 0U;
+    }
+    uint8_t anf[64];
+    uint32_t len = UINT32_C(1) << n;
+    for (uint32_t x = 0U; x < len; x++) {
+        anf[x] = (uint8_t)((tt >> x) & UINT64_C(1));
+    }
+    for (uint32_t bit = 0U; bit < n; bit++) {
+        uint32_t step = UINT32_C(1) << bit;
+        for (uint32_t mask = 0U; mask < len; mask++) {
+            if ((mask & step) != UINT32_C(0)) {
+                anf[mask] ^= anf[mask ^ step];
+            }
+        }
+    }
+    uint32_t best = 0U;
+    for (uint32_t mask = 0U; mask < len; mask++) {
+        if (anf[mask] != UINT8_C(0)) {
+            uint32_t wt = popcount_u32(mask);
+            if (wt > best) {
+                best = wt;
+            }
+        }
+    }
+    return best;
+}
+
+static int mc_circuit_is_well_formed(const math_mc_circuit_t *c) {
+    if (c == NULL || c->num_inputs == 0U || c->num_inputs > 6U ||
+        c->num_gates > MATH_MC_MAX_GATES) {
+        return 0;
+    }
+    uint32_t total_wires = c->num_inputs + UINT32_C(1) + c->num_gates;
+    if (total_wires >= 31U) {
+        return 0;
+    }
+    for (uint32_t j = 0U; j < c->num_gates; j++) {
+        uint32_t idx = c->num_inputs + UINT32_C(1) + j;
+        uint32_t lim = UINT32_C(1) << idx;
+        if (c->gates[j].lhs_mask >= lim || c->gates[j].rhs_mask >= lim) {
+            return 0;
+        }
+    }
+    if (c->out_mask >= (UINT32_C(1) << total_wires)) {
+        return 0;
+    }
+    return 1;
+}
+
+int math_mc_eval_circuit(const math_mc_circuit_t *c, uint32_t x, uint32_t *bit_out) {
+    if (bit_out == NULL || mc_circuit_is_well_formed(c) == 0) {
+        return -1;
+    }
+    uint32_t in_mask = (UINT32_C(1) << c->num_inputs) - UINT32_C(1);
+    uint32_t wires = UINT32_C(1) | ((x & in_mask) << 1U);
+    for (uint32_t j = 0U; j < c->num_gates; j++) {
+        uint32_t idx = c->num_inputs + UINT32_C(1) + j;
+        uint32_t lhs = pop_parity_u32(wires & c->gates[j].lhs_mask);
+        uint32_t rhs = pop_parity_u32(wires & c->gates[j].rhs_mask);
+        if (lhs != UINT32_C(0) && rhs != UINT32_C(0)) {
+            wires |= (UINT32_C(1) << idx);
+        }
+    }
+    *bit_out = pop_parity_u32(wires & c->out_mask);
+    return 0;
+}
+
+int math_mc_circuit_matches_tt(const math_mc_circuit_t *c, uint64_t tt, uint32_t *match_out) {
+    if (match_out == NULL || mc_circuit_is_well_formed(c) == 0) {
+        return -1;
+    }
+    uint32_t len = UINT32_C(1) << c->num_inputs;
+    for (uint32_t x = 0U; x < len; x++) {
+        uint32_t got = 0U;
+        if (math_mc_eval_circuit(c, x, &got) != 0) {
+            return -1;
+        }
+        uint32_t exp_bit = (uint32_t)((tt >> x) & UINT64_C(1));
+        if (got != exp_bit) {
+            *match_out = 0U;
+            return 0;
+        }
+    }
+    *match_out = 1U;
+    return 0;
+}
+
+int math_preset_bent6(uint32_t class_id, uint64_t *tt_out, math_mc_circuit_t *circ_out) {
+    if (tt_out == NULL || circ_out == NULL || class_id >= MATH_BENT6_COUNT) {
+        return -1;
+    }
+    static const uint64_t k_tt[MATH_BENT6_COUNT] = {
+        UINT64_C(0x8777788878887888),
+        UINT64_C(0x16bcda70e64c2a80),
+        UINT64_C(0xad346ec461f8a208),
+        UINT64_C(0x2a4ce9bc1970da80),
+    };
+    static const math_mc_circuit_t k_circ[MATH_BENT6_COUNT] = {
+        {6U, 3U, 898U, 0U, {{38U, 80U}, {40U, 66U}, {46U, 82U}}},
+        {6U, 4U, 1412U, 0U, {{8U, 118U}, {10U, 52U}, {12U, 310U}, {6U, 784U}}},
+        {6U, 4U, 1666U, 0U, {{2U, 44U}, {22U, 36U}, {4U, 456U}, {30U, 38U}}},
+        {6U, 5U, 2954U, 0U, {{8U, 16U}, {8U, 52U}, {10U, 18U}, {16U, 42U}, {156U, 1610U}}},
+    };
+    *tt_out = k_tt[class_id];
+    *circ_out = k_circ[class_id];
+    return 0;
+}
+
+int math_check_bent6_class(uint32_t class_id, math_bent6_res_t *out) {
+    if (out == NULL || class_id >= MATH_BENT6_COUNT) {
+        return -1;
+    }
+    math_memzero(out, sizeof(*out));
+    uint64_t tt = UINT64_C(0);
+    math_mc_circuit_t circ;
+    if (math_preset_bent6(class_id, &tt, &circ) != 0) {
+        return -1;
+    }
+    int32_t max_abs = 0;
+    uint64_t pars = UINT64_C(0);
+    uint64_t u2 = UINT64_C(0);
+    if (math_fwht_u64_tt(6U, tt, out->walsh, &max_abs, &pars, &u2) != 0) {
+        return -1;
+    }
+    uint32_t flat = 1U;
+    for (uint32_t a = 0U; a < 64U; a++) {
+        int32_t w = out->walsh[a];
+        uint32_t uav = (w < 0) ? (UINT32_C(0) - (uint32_t)w) : (uint32_t)w;
+        if (uav != UINT32_C(8)) {
+            flat = 0U;
+        }
+    }
+    uint32_t circ_ok = 0U;
+    if (math_mc_circuit_matches_tt(&circ, tt, &circ_ok) != 0) {
+        return -1;
+    }
+    out->class_id = class_id;
+    out->is_bent = (flat != 0U && max_abs == 8 && pars == UINT64_C(4096)) ? 1U : 0U;
+    out->mc_gates = circ.num_gates;
+    out->circuit_ok = circ_ok;
+    out->nonlinearity = UINT32_C(32) - ((uint32_t)max_abs >> 1U);
+    out->alg_deg = math_alg_deg_u64(6U, tt);
+    out->tt = tt;
+    out->parseval_sum = pars;
+    out->u2_sum = u2;
+    return 0;
+}
+
+int math_gowers_u3_u64(uint32_t n, uint32_t tt, uint64_t *u2_out, uint64_t *u3_out,
+                       uint64_t *u3_num_out) {
+    if (n == 0U || n > 5U) {
+        return -1;
+    }
+    uint32_t len = UINT32_C(1) << n;
+    int32_t w[32];
+    uint64_t u2 = UINT64_C(0);
+    fwht_u64_tt_unchecked(n, (uint64_t)tt, w, NULL, NULL, &u2);
+    uint64_t u3 = UINT64_C(0);
+    for (uint32_t h = 0U; h < len; h++) {
+        uint64_t deriv_tt = UINT64_C(0);
+        for (uint32_t x = 0U; x < len; x++) {
+            uint64_t bit_x = ((uint64_t)tt >> x) & UINT64_C(1);
+            uint64_t bit_xh = ((uint64_t)tt >> (x ^ h)) & UINT64_C(1);
+            if ((bit_x ^ bit_xh) != UINT64_C(0)) {
+                deriv_tt |= (UINT64_C(1) << x);
+            }
+        }
+        uint64_t hu2 = UINT64_C(0);
+        fwht_u64_tt_unchecked(n, deriv_tt, w, NULL, NULL, &hu2);
+        u3 += hu2;
+    }
+    if (u2_out != NULL) {
+        *u2_out = u2;
+    }
+    if (u3_out != NULL) {
+        *u3_out = u3;
+    }
+    if (u3_num_out != NULL) {
+        *u3_num_out = u3 >> n;
+    }
+    return 0;
+}
+
+int math_check_u3_blind_spot_pair(uint32_t pair_id, math_u3_blind_spot_res_t *out) {
+    if (out == NULL || pair_id >= MATH_U3_PAIR_COUNT) {
+        return -1;
+    }
+    math_memzero(out, sizeof(*out));
+    static const uint32_t k_tt[MATH_U3_PAIR_COUNT][2] = {
+        {UINT32_C(0x0003996c), UINT32_C(0x00cacaa0)},
+        {UINT32_C(0xf8887000), UINT32_C(0x62e240c0)},
+    };
+    static const math_mc_circuit_t k_circ[MATH_U3_PAIR_COUNT][2] = {
+        {
+            {5U, 3U, 316U, 0U, {{22U, 32U}, {98U, 16U}, {136U, 106U}}},
+            {5U, 4U, 688U, 0U, {{56U, 38U}, {8U, 116U}, {78U, 152U}, {56U, 314U}}},
+        },
+        {
+            {5U, 3U, 320U, 0U, {{8U, 16U}, {6U, 98U}, {96U, 132U}}},
+            {5U, 4U, 710U, 0U, {{2U, 20U}, {50U, 70U}, {122U, 138U}, {182U, 262U}}},
+        },
+    };
+
+    uint32_t tt1 = k_tt[pair_id][0];
+    uint32_t tt2 = k_tt[pair_id][1];
+    int32_t w1[32], w2[32];
+    int32_t max1 = 0, max2 = 0;
+    if (math_fwht_u64_tt(5U, (uint64_t)tt1, w1, &max1, NULL, NULL) != 0 ||
+        math_fwht_u64_tt(5U, (uint64_t)tt2, w2, &max2, NULL, NULL) != 0) {
+        return -1;
+    }
+    uint32_t hist1[9] = {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
+    uint32_t hist2[9] = {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
+    for (uint32_t a = 0U; a < 32U; a++) {
+        uint32_t a1 = (w1[a] < 0) ? (UINT32_C(0) - (uint32_t)w1[a]) : (uint32_t)w1[a];
+        uint32_t a2 = (w2[a] < 0) ? (UINT32_C(0) - (uint32_t)w2[a]) : (uint32_t)w2[a];
+        uint32_t b1 = a1 >> 2U;
+        uint32_t b2 = a2 >> 2U;
+        if ((a1 & UINT32_C(3)) != 0U || b1 > 8U || (a2 & UINT32_C(3)) != 0U || b2 > 8U) {
+            return -1;
+        }
+        hist1[b1]++;
+        hist2[b2]++;
+    }
+    uint32_t spec_eq = 1U;
+    for (uint32_t i = 0U; i <= 8U; i++) {
+        if (hist1[i] != hist2[i]) {
+            spec_eq = 0U;
+        }
+    }
+
+    uint32_t c1_ok = 0U, c2_ok = 0U;
+    if (math_mc_circuit_matches_tt(&k_circ[pair_id][0], (uint64_t)tt1, &c1_ok) != 0 ||
+        math_mc_circuit_matches_tt(&k_circ[pair_id][1], (uint64_t)tt2, &c2_ok) != 0) {
+        return -1;
+    }
+
+    uint64_t u2_1 = 0U, u3_1 = 0U, unum_1 = 0U;
+    uint64_t u2_2 = 0U, u3_2 = 0U, unum_2 = 0U;
+    if (math_gowers_u3_u64(5U, tt1, &u2_1, &u3_1, &unum_1) != 0 ||
+        math_gowers_u3_u64(5U, tt2, &u2_2, &u3_2, &unum_2) != 0) {
+        return -1;
+    }
+
+    out->pair_id = pair_id;
+    out->tt1 = tt1;
+    out->tt2 = tt2;
+    out->deg1 = math_alg_deg_u64(5U, (uint64_t)tt1);
+    out->deg2 = math_alg_deg_u64(5U, (uint64_t)tt2);
+    out->nl1 = UINT32_C(16) - ((uint32_t)max1 >> 1U);
+    out->nl2 = UINT32_C(16) - ((uint32_t)max2 >> 1U);
+    out->mc1 = k_circ[pair_id][0].num_gates;
+    out->mc2 = k_circ[pair_id][1].num_gates;
+    out->circuit1_ok = c1_ok;
+    out->circuit2_ok = c2_ok;
+    out->spectrum_match = spec_eq;
+    out->u2_1 = u2_1;
+    out->u2_2 = u2_2;
+    out->u3_1 = u3_1;
+    out->u3_2 = u3_2;
+    out->u3_num1 = unum_1;
+    out->u3_num2 = unum_2;
+    out->blind_spot_verified = (tt1 != tt2 && out->deg1 == out->deg2 && out->nl1 == out->nl2 &&
+                                spec_eq != 0U && u2_1 == u2_2 && u3_1 == u3_2 && unum_1 == unum_2 &&
+                                out->mc1 < out->mc2 && c1_ok != 0U && c2_ok != 0U)
+                                   ? 1U
+                                   : 0U;
+    return 0;
+}
+
+static uint32_t capset_neg_sum3(uint32_t n, uint32_t x, uint32_t y) {
+    uint64_t ux = (uint64_t)x;
+    uint64_t uy = (uint64_t)y;
+    uint64_t pow3 = UINT64_C(1);
+    uint64_t acc = UINT64_C(0);
+    for (uint32_t i = 0U; i < n; i++) {
+        uint64_t dx = UINT64_C(0);
+        uint64_t dy = UINT64_C(0);
+        ux = math_udivmod_u64(ux, UINT64_C(3), &dx);
+        uy = math_udivmod_u64(uy, UINT64_C(3), &dy);
+        uint64_t d = UINT64_C(0);
+        (void)math_udivmod_u64(UINT64_C(6) - (dx + dy), UINT64_C(3), &d);
+        acc += d * pow3;
+        pow3 *= UINT64_C(3);
+    }
+    return (uint32_t)acc;
+}
+
+int math_preset_capset(uint32_t n, uint32_t *pts_out, uint32_t *len_out) {
+    if (pts_out == NULL || len_out == NULL || n < MATH_CAPSET_N3 || n > MATH_CAPSET_N5) {
+        return -1;
+    }
+    static const uint32_t k_cap3[9] = {0U, 1U, 3U, 4U, 9U, 10U, 14U, 17U, 23U};
+    static const uint32_t k_cap4[20] = {
+        0U,  1U,  3U,  4U,  9U,  10U, 12U, 13U, 27U, 28U,
+        32U, 35U, 38U, 47U, 59U, 65U, 66U, 67U, 71U, 77U,
+    };
+    static const uint32_t k_cap5[45] = {
+        1U,   2U,   7U,   12U,  15U,  21U,  24U,  30U,  31U,  34U,  39U,  40U,  43U,  51U,  64U,
+        81U,  82U,  85U,  90U,  92U,  102U, 106U, 116U, 124U, 126U, 134U, 141U, 143U, 153U, 156U,
+        171U, 172U, 184U, 187U, 191U, 196U, 201U, 202U, 211U, 212U, 215U, 216U, 225U, 229U, 236U,
+    };
+    const uint32_t *src = NULL;
+    uint32_t len = 0U;
+    if (n == MATH_CAPSET_N3) {
+        src = k_cap3;
+        len = 9U;
+    } else if (n == MATH_CAPSET_N4) {
+        src = k_cap4;
+        len = 20U;
+    } else {
+        src = k_cap5;
+        len = 45U;
+    }
+    for (uint32_t i = 0U; i < len; i++) {
+        pts_out[i] = src[i];
+    }
+    *len_out = len;
+    return 0;
+}
+
+int math_check_capset(uint32_t n, const uint32_t *pts, uint32_t len, math_capset_res_t *out) {
+    if (pts == NULL || out == NULL || n == 0U || n > MATH_CAPSET_N5 || len > MATH_CAPSET_MAX_LEN) {
+        return -1;
+    }
+    math_memzero(out, sizeof(*out));
+    out->n = n;
+    out->size = len;
+
+    uint32_t pow3 = UINT32_C(1);
+    for (uint32_t i = 0U; i < n; i++) {
+        pow3 *= UINT32_C(3);
+    }
+
+    uint32_t inc = 1U;
+    uint32_t bnd = 1U;
+    uint64_t mask[4] = {UINT64_C(0), UINT64_C(0), UINT64_C(0), UINT64_C(0)};
+    for (uint32_t i = 0U; i < len; i++) {
+        uint32_t x = pts[i];
+        if (x >= pow3) {
+            bnd = 0U;
+        } else {
+            uint32_t word = x >> 6U;
+            uint32_t bit = x & UINT32_C(63);
+            mask[word] |= (UINT64_C(1) << bit);
+        }
+        if (i > 0U && pts[i - 1U] >= x) {
+            inc = 0U;
+        }
+    }
+
+    uint32_t zero_3ap = 1U;
+    if (inc != 0U && bnd != 0U) {
+        for (uint32_t i = 0U; i < len && zero_3ap != 0U; i++) {
+            for (uint32_t j = i + 1U; j < len; j++) {
+                uint32_t z = capset_neg_sum3(n, pts[i], pts[j]);
+                if (z >= pow3) {
+                    zero_3ap = 0U;
+                    break;
+                }
+                uint32_t word = z >> 6U;
+                uint32_t bit = z & UINT32_C(63);
+                if (((mask[word] >> bit) & UINT64_C(1)) != UINT64_C(0)) {
+                    zero_3ap = 0U;
+                    break;
+                }
+            }
+        }
+    } else {
+        zero_3ap = 0U;
+    }
+
+    out->strictly_inc = inc;
+    out->bounds_ok = bnd;
+    out->zero_3ap_ok = zero_3ap;
+    out->is_capset = (inc != 0U && bnd != 0U && zero_3ap != 0U) ? 1U : 0U;
+    return 0;
 }
