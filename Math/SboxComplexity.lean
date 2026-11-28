@@ -602,4 +602,89 @@ theorem present_4bit_sbox_mc4_init :
   refine ⟨[(12, 20), (4, 8), (36, 78), (110, 30)], [0x5a, 0xd4, 0x137, 0xf3], rfl, rfl, ?_⟩
   decide
 
+def circuit_GIFT_4bit : VecMcCircuit where
+  numInputs := 4
+  gates := [⟨2, 10⟩, ⟨16, 38⟩, ⟨62, 66⟩, ⟨38, 116⟩]
+  outMasks := [0x11b, 0x13c, 0x1c8, 0x42]
+
+/-- 20. GIFT 4-bit S-box: 4 AND gates, AND-depth 3. -/
+theorem cert_GIFT_4bit :
+    isWellFormedCircuit circuit_GIFT_4bit = true ∧
+      circuit_GIFT_4bit.gates.length = 4 ∧
+      circuitAndDepth circuit_GIFT_4bit = 3 ∧
+      (∀ x : Fin (2 ^ 4),
+        evalMcPointwise circuit_GIFT_4bit x.val = ([0x1ee1, 0x8d72, 0x9a3c, 0xc6aa] : List Nat).map (fun t => t.testBit x.val)) := by
+  have hwf : isWellFormedCircuit circuit_GIFT_4bit = true := by decide
+  have hd : circuitAndDepth circuit_GIFT_4bit = 3 := by decide
+  have hvec : evalVecOutputs circuit_GIFT_4bit = [0x1ee1, 0x8d72, 0x9a3c, 0xc6aa] := by decide
+  exact ⟨hwf, rfl, hd, cert_of_vec hvec⟩
+
+def circuit_RECTANGLE_4bit : VecMcCircuit where
+  numInputs := 4
+  gates := [⟨2, 6⟩, ⟨4, 16⟩, ⟨52, 76⟩, ⟨70, 122⟩]
+  outMasks := [0x38, 0x4f, 0xff, 0x114]
+
+/-- 21. RECTANGLE 4-bit S-box: 4 AND gates, AND-depth 2. -/
+theorem cert_RECTANGLE_4bit :
+    isWellFormedCircuit circuit_RECTANGLE_4bit = true ∧
+      circuit_RECTANGLE_4bit.gates.length = 4 ∧
+      circuitAndDepth circuit_RECTANGLE_4bit = 2 ∧
+      (∀ x : Fin (2 ^ 4),
+        evalMcPointwise circuit_RECTANGLE_4bit x.val = ([0x2dd2, 0xa569, 0x6867, 0x39ac] : List Nat).map (fun t => t.testBit x.val)) := by
+  have hwf : isWellFormedCircuit circuit_RECTANGLE_4bit = true := by decide
+  have hd : circuitAndDepth circuit_RECTANGLE_4bit = 2 := by decide
+  have hvec : evalVecOutputs circuit_RECTANGLE_4bit = [0x2dd2, 0xa569, 0x6867, 0x39ac] := by decide
+  exact ⟨hwf, rfl, hd, cert_of_vec hvec⟩
+
+def circuit_Piccolo_4bit : VecMcCircuit where
+  numInputs := 4
+  gates := [⟨8, 12⟩, ⟨52, 60⟩, ⟨10, 58⟩, ⟨26, 52⟩]
+  outMasks := [0x104, 0x189, 0x35, 0x67]
+
+/-- 22. Piccolo 4-bit S-box: 4 AND gates, AND-depth 2. -/
+theorem cert_Piccolo_4bit :
+    isWellFormedCircuit circuit_Piccolo_4bit = true ∧
+      circuit_Piccolo_4bit.gates.length = 4 ∧
+      circuitAndDepth circuit_Piccolo_4bit = 2 ∧
+      (∀ x : Fin (2 ^ 4),
+        evalMcPointwise circuit_Piccolo_4bit x.val = ([0xcd94, 0x1e1d, 0xfc03, 0xaaa5] : List Nat).map (fun t => t.testBit x.val)) := by
+  have hwf : isWellFormedCircuit circuit_Piccolo_4bit = true := by decide
+  have hd : circuitAndDepth circuit_Piccolo_4bit = 2 := by decide
+  have hvec : evalVecOutputs circuit_Piccolo_4bit = [0xcd94, 0x1e1d, 0xfc03, 0xaaa5] := by decide
+  exact ⟨hwf, rfl, hd, cert_of_vec hvec⟩
+
+def circuit_SKINNY64_4bit : VecMcCircuit where
+  numInputs := 4
+  gates := [⟨8, 12⟩, ⟨52, 60⟩, ⟨10, 58⟩, ⟨26, 52⟩]
+  outMasks := [0x104, 0x188, 0x35, 0x67]
+
+/-- 23. SKINNY-64 4-bit S-box: 4 AND gates, AND-depth 2. -/
+theorem cert_SKINNY64_4bit :
+    isWellFormedCircuit circuit_SKINNY64_4bit = true ∧
+      circuit_SKINNY64_4bit.gates.length = 4 ∧
+      circuitAndDepth circuit_SKINNY64_4bit = 2 ∧
+      (∀ x : Fin (2 ^ 4),
+        evalMcPointwise circuit_SKINNY64_4bit x.val = ([0xcd94, 0xe1e2, 0xfc03, 0xaaa5] : List Nat).map (fun t => t.testBit x.val)) := by
+  have hwf : isWellFormedCircuit circuit_SKINNY64_4bit = true := by decide
+  have hd : circuitAndDepth circuit_SKINNY64_4bit = 2 := by decide
+  have hvec : evalVecOutputs circuit_SKINNY64_4bit = [0xcd94, 0xe1e2, 0xfc03, 0xaaa5] := by decide
+  exact ⟨hwf, rfl, hd, cert_of_vec hvec⟩
+
+def circuit_Serpent_S0_4bit : VecMcCircuit where
+  numInputs := 4
+  gates := [⟨18, 20⟩, ⟨16, 18⟩, ⟨84, 120⟩, ⟨28, 54⟩]
+  outMasks := [0x17f, 0x107, 0x1c0, 0x4e]
+
+/-- 24. Serpent S0 4-bit S-box: 4 AND gates, AND-depth 2. -/
+theorem cert_Serpent_S0_4bit :
+    isWellFormedCircuit circuit_Serpent_S0_4bit = true ∧
+      circuit_Serpent_S0_4bit.gates.length = 4 ∧
+      circuitAndDepth circuit_Serpent_S0_4bit = 2 ∧
+      (∀ x : Fin (2 ^ 4),
+        evalMcPointwise circuit_Serpent_S0_4bit x.val = ([0x52cd, 0x19b5, 0x9764, 0xc396] : List Nat).map (fun t => t.testBit x.val)) := by
+  have hwf : isWellFormedCircuit circuit_Serpent_S0_4bit = true := by decide
+  have hd : circuitAndDepth circuit_Serpent_S0_4bit = 2 := by decide
+  have hvec : evalVecOutputs circuit_Serpent_S0_4bit = [0x52cd, 0x19b5, 0x9764, 0xc396] := by decide
+  exact ⟨hwf, rfl, hd, cert_of_vec hvec⟩
+
 end Math.SboxComplexity

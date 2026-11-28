@@ -1137,4 +1137,46 @@ theorem schur_S5_ge_160_init :
         ¬ (col x = col y ∧ col y = col z)) :=
   ⟨schur5Col, schur5_witness_160⟩
 
+def IsRado221Coloring (k bound : Nat) (col : Nat → Nat) : Prop :=
+  (∀ x : Nat, 1 ≤ x → x ≤ bound → col x < k) ∧
+  ∀ x y z : Nat, 1 ≤ x → 1 ≤ y → 2 * x + 2 * y = z → z ≤ bound →
+    ¬ (col x = col y ∧ col y = col z)
+
+private theorem isRado221_of_pow2 (k bound dCol dTri : Nat) (col : Nat → Nat)
+    (hBCol : bound < 2 ^ dCol)
+    (hBTri : bound ≤ 2 * (2 ^ dTri) + 1)
+    (hCol : forallPow2 (fun x => if 1 ≤ x && x ≤ bound then decide (col x < k) else true) dCol 0 = true)
+    (hTri : forallPow2 (fun x =>
+      if 1 ≤ x && 2 * x + 2 ≤ bound then
+        forallPow2 (fun y =>
+          if 1 ≤ y && 2 * x + 2 * y ≤ bound then !(col x == col y && col y == col (2 * x + 2 * y))
+          else true) dTri 0
+      else true) dTri 0 = true) :
+    IsRado221Coloring k bound col := by
+  refine ⟨?_, ?_⟩
+  · intro x hx1 hx2
+    have h := forallPow2_sound _ dCol 0 hCol x (Nat.zero_le x) (by omega)
+    rw [decide_eq_true hx1, decide_eq_true hx2] at h
+    simp only [Bool.and_self, ↓reduceIte, decide_eq_true_eq] at h
+    exact h
+  · intro x y z hx hy hsum hz ⟨h1, h2⟩
+    subst hsum
+    have hxlt : x < 0 + 2 ^ dTri := by omega
+    have hylt : y < 0 + 2 ^ dTri := by omega
+    have hrow := forallPow2_sound _ dTri 0 hTri x (Nat.zero_le x) hxlt
+    have hxle : 2 * x + 2 ≤ bound := by omega
+    rw [decide_eq_true hx, decide_eq_true hxle] at hrow
+    simp only [Bool.and_self, ↓reduceIte] at hrow
+    have hcell := forallPow2_sound _ dTri 0 hrow y (Nat.zero_le y) hylt
+    rw [decide_eq_true hy, decide_eq_true hz] at hcell
+    simp only [Bool.and_self, ↓reduceIte, h1, h2, beq_self_eq_true, Bool.not_true] at hcell
+    contradiction
+
+def rado128Mask : Nat := 0x101555555555555555555555555555555666aaaaaaaaaaaa22222222211111100
+def rado128Col (n : Nat) : Nat := (rado128Mask >>> (2 * n)) &&& 3
+
+/-- 15. Certified Pure-`Init` Rado `R_3(2x + 2y = z) > 128` 3-coloring witness slice. -/
+theorem rado3_2_2_1_gt_128 : IsRado221Coloring 3 128 rado128Col := by
+  refine isRado221_of_pow2 3 128 8 6 rado128Col (by decide) (by decide) (by decide) (by decide)
+
 end Math.ExtremalWitnesses
