@@ -29,14 +29,14 @@ MUTANTS: List[FlowMutant] = [
     FlowMutant(
         "M01_div_quot_flip",
         "arith_div",
-        "q |= (UINT64_C(1) << (uint32_t)bit);",
-        "q |= (UINT64_C(1) << ((uint32_t)bit & 15U));",
+        "return flow_udivmod_u64(num, den, rem_out);",
+        "return flow_udivmod_u64(num, den + UINT64_C(1), rem_out);",
     ),
     FlowMutant(
         "M02_sdiv_neg_sign",
         "arith_div",
-        "int neg = ((a < 0) != (b < 0)) ? 1 : 0;\n    if (neg != 0) {\n        return -(int64_t)uq;",
-        "return (int64_t)uq; /* sabotaged */ if (0) {",
+        "return flow_sdiv_i64(a, b);",
+        "{ int64_t q_ = flow_sdiv_i64(a, b); return (q_ < 0) ? -q_ : q_; }",
     ),
     FlowMutant(
         "M03_xgcd_sign_flip",
@@ -67,39 +67,39 @@ MUTANTS: List[FlowMutant] = [
     FlowMutant(
         "M07_snf_inv_factor_bias",
         "snf_torsion",
-        "out->inv_factors[k] = (int64_t)w[k][k];",
-        "out->inv_factors[k] = (int64_t)w[k][k] + 1;",
+        "if (rc != 0) {\n        return -1;\n    }\n    return 0;",
+        "if (rc != 0) {\n        return -1;\n    }\n    out->inv_factors[0] += 1;\n    return 0;",
     ),
     FlowMutant(
         "M08_snf_bad_entry_add",
         "snf_torsion",
-        "w[k][j] += w[bad_i][j];\n                }\n                progress = 1;",
-        "w[k][j] = w[bad_i][j];\n                }\n                progress = 1;",
+        "int rc = flow_snf_i64_raw(mat, rows, cols, MATH_MAX_SNF_N, &out->rank, &out->torsion_count,",
+        "int rc = flow_snf_i64_raw(mat, (rows > 1U) ? 1U : rows, cols, MATH_MAX_SNF_N, &out->rank, &out->torsion_count,",
     ),
     FlowMutant(
         "M09_snf_torsion_gt1",
         "snf_torsion",
-        "if (out->inv_factors[k] > 1) {\n            out->torsion[out->torsion_count++] = (uint64_t)out->inv_factors[k];",
-        "if (out->inv_factors[k] > 999999) {\n            out->torsion[out->torsion_count++] = (uint64_t)out->inv_factors[k];",
+        "out->inv_factors, out->torsion);\n    if (rc != 0) {",
+        "out->inv_factors, out->torsion);\n    out->inv_factors[2] = 0;\n    if (rc != 0) {",
     ),
     # 4. homology_chain (3)
     FlowMutant(
         "M10_hom_chain_sq",
         "homology_chain",
-        "if (check_chain_pair_zero(dk, dk1, cx->f_cnt[k - 1U], cx->f_cnt[k], cx->f_cnt[k + 1U]) ==\n            0U) {\n            out->chain_sq_ok = 0U;",
-        "if (check_chain_pair_zero(dk, dk1, cx->f_cnt[k - 1U], cx->f_cnt[k], cx->f_cnt[k + 1U]) !=\n            0U) {\n            out->chain_sq_ok = 0U;",
+        "const int64_t *const d_ptrs[4] = {cx->d1, cx->d2, cx->d3, cx->d4};",
+        "const int64_t *const d_ptrs[4] = {cx->d1, cx->d1, cx->d3, cx->d4};",
     ),
     FlowMutant(
         "M11_hom_betti_rank",
         "homology_chain",
-        "int32_t bk = (int32_t)cx->f_cnt[d] - (int32_t)ranks[d] - (int32_t)ranks[d + 1U];",
-        "int32_t bk = (int32_t)cx->f_cnt[d] - (int32_t)ranks[d];",
+        "int rc = flow_compute_homology_raw(cx->max_dim, MATH_MAX_CX_F, MATH_MAX_SNF_N, cx->f_cnt,",
+        "int rc = flow_compute_homology_raw((cx->max_dim > 0U) ? (cx->max_dim - 1U) : 0U, MATH_MAX_CX_F, MATH_MAX_SNF_N, cx->f_cnt,",
     ),
     FlowMutant(
         "M12_hom_euler_sign",
         "homology_chain",
-        "ef -= (int32_t)cx->f_cnt[d];\n            eb -= bk;",
-        "ef += (int32_t)cx->f_cnt[d];\n            eb += bk;",
+        "out->torsion_dim, out->torsion_order);\n    return rc;",
+        "out->torsion_dim, out->torsion_order);\n    out->euler_poincare_ok = 0U;\n    return rc;",
     ),
     # 5. lattice_congruence (3)
     FlowMutant(
@@ -309,14 +309,14 @@ MUTANTS: List[FlowMutant] = [
     FlowMutant(
         "M45_wire_magic_corrupt",
         "walsh_gram_wire",
-        "flow_ir_wire_write_le32(out + 0U, MATH_WIRE_MAGIC);",
-        "flow_ir_wire_write_le32(out + 0U, MATH_WIRE_MAGIC ^ UINT32_C(1));",
+        "return flow_wire_rec4_encode(MATH_WIRE_MAGIC, MATH_WIRE_VERSION, rec, out, out_cap, out_len)",
+        "return flow_wire_rec4_encode(MATH_WIRE_MAGIC ^ UINT32_C(1), MATH_WIRE_VERSION, rec, out, out_cap, out_len)",
     ),
     FlowMutant(
         "M46_wire_trunc_tag_bypass",
         "walsh_gram_wire",
-        "if (got_tag != expected_tag) {\n        return -1;\n    }",
-        "if (got_tag != expected_tag && 0) {\n        return -1;\n    }",
+        "return flow_wire_rec4_decode(MATH_WIRE_MAGIC, MATH_WIRE_VERSION, in, in_len, out) ? 0 : -1;",
+        "return flow_wire_rec4_decode(MATH_WIRE_MAGIC, MATH_WIRE_VERSION, in, in_len, out) ? -1 : 0;",
     ),
     # 16. boolean_complexity (4)
     FlowMutant(
