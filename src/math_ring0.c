@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "flow_snf_ring0.h"
 #include "math_core.h"
 #include "math_wire.h"
 
@@ -7,130 +8,46 @@
  * ============================================================================ */
 
 static void math_memzero(void *dst, size_t len) {
-    volatile uint8_t *p = (volatile uint8_t *)dst;
-    for (size_t i = 0; i < len; i++) {
-        p[i] = 0U;
-    }
+    flow_ring0_memzero(dst, len);
 }
 
 static uint64_t math_abs_i64_u64(int64_t v) {
-    if (v < 0) {
-        return UINT64_C(0) - (uint64_t)v;
-    }
-    return (uint64_t)v;
+    return flow_abs_i64_u64(v);
 }
 
 uint64_t math_udivmod_u64(uint64_t num, uint64_t den, uint64_t *rem_out) {
-    if (den == 0U) {
-        if (rem_out != NULL) {
-            *rem_out = 0U;
-        }
-        return 0U;
-    }
-    uint64_t q = 0U;
-    uint64_t r = 0U;
-    for (int bit = 63; bit >= 0; bit--) {
-        r = (r << 1U) | ((num >> (uint32_t)bit) & UINT64_C(1));
-        if (r >= den) {
-            r -= den;
-            q |= (UINT64_C(1) << (uint32_t)bit);
-        }
-    }
-    if (rem_out != NULL) {
-        *rem_out = r;
-    }
-    return q;
+    return flow_udivmod_u64(num, den, rem_out);
 }
 
 int64_t math_sdiv_i64(int64_t a, int64_t b) {
-    if (b == 0) {
-        return 0;
-    }
-    if (a == INT64_MIN && b == -1) {
-        return INT64_MAX;
-    }
-    uint64_t ua = math_abs_i64_u64(a);
-    uint64_t ub = math_abs_i64_u64(b);
-    uint64_t uq = math_udivmod_u64(ua, ub, NULL);
-    int neg = ((a < 0) != (b < 0)) ? 1 : 0;
-    if (neg != 0) {
-        return -(int64_t)uq;
-    }
-    return (int64_t)uq;
+    return flow_sdiv_i64(a, b);
 }
 
-typedef unsigned __int128 math_u128;
-typedef __int128 math_i128;
+typedef flow_u128 math_u128;
+typedef flow_i128 math_i128;
 
 static math_u128 math_abs_i128_u128(math_i128 v) {
-    if (v < 0) {
-        return (math_u128)0 - (math_u128)v;
-    }
-    return (math_u128)v;
+    return flow_abs_i128_u128(v);
 }
 
 static math_u128 math_udivmod_u128(math_u128 num, math_u128 den, math_u128 *rem_out) {
-    if (den == (math_u128)0) {
-        if (rem_out != NULL) {
-            *rem_out = 0;
-        }
-        return 0;
-    }
-    math_u128 q = 0;
-    math_u128 r = 0;
-    for (int bit = 127; bit >= 0; bit--) {
-        r = (r << 1U) | ((num >> (uint32_t)bit) & (math_u128)1);
-        if (r >= den) {
-            r -= den;
-            q |= ((math_u128)1 << (uint32_t)bit);
-        }
-    }
-    if (rem_out != NULL) {
-        *rem_out = r;
-    }
-    return q;
+    return flow_udivmod_u128(num, den, rem_out);
 }
 
 static math_i128 math_sdiv_i128(math_i128 a, math_i128 b) {
-    if (b == 0) {
-        return 0;
-    }
-    math_u128 ua = math_abs_i128_u128(a);
-    math_u128 ub = math_abs_i128_u128(b);
-    math_u128 uq = math_udivmod_u128(ua, ub, NULL);
-    int neg = ((a < 0) != (b < 0)) ? 1 : 0;
-    if (neg != 0) {
-        return -(math_i128)uq;
-    }
-    return (math_i128)uq;
+    return flow_sdiv_i128(a, b);
 }
 
 static math_i128 math_smod_i128(math_i128 a, math_i128 b) {
-    if (b == 0) {
-        return 0;
-    }
-    math_i128 q = math_sdiv_i128(a, b);
-    return a - q * b;
+    return flow_smod_i128(a, b);
 }
 
 static math_u128 math_gcd_u128(math_u128 a, math_u128 b) {
-    while (b != (math_u128)0) {
-        math_u128 r = 0;
-        (void)math_udivmod_u128(a, b, &r);
-        a = b;
-        b = r;
-    }
-    return a;
+    return flow_gcd_u128(a, b);
 }
 
 uint64_t math_gcd_u64(uint64_t a, uint64_t b) {
-    while (b != UINT64_C(0)) {
-        uint64_t r = UINT64_C(0);
-        (void)math_udivmod_u64(a, b, &r);
-        a = b;
-        b = r;
-    }
-    return a;
+    return flow_gcd_u64(a, b);
 }
 
 int64_t math_xgcd_i64(int64_t a, int64_t b, int64_t *x_out, int64_t *y_out) {
@@ -227,199 +144,19 @@ int math_bareiss_det_i64(const int64_t *mat, uint32_t n, int64_t *det_out) {
  * 2. Exact Integer Smith Normal Form & Simplicial Homology (up to 32x32)
  * ============================================================================ */
 
-static void snf_swap_rows(math_i128 w[MATH_MAX_SNF_N][MATH_MAX_SNF_N], uint32_t cols, uint32_t r1,
-                          uint32_t r2) {
-    if (r1 == r2) {
-        return;
-    }
-    for (uint32_t j = 0U; j < cols; j++) {
-        math_i128 t = w[r1][j];
-        w[r1][j] = w[r2][j];
-        w[r2][j] = t;
-    }
-}
-
-static void snf_swap_cols(math_i128 w[MATH_MAX_SNF_N][MATH_MAX_SNF_N], uint32_t rows, uint32_t c1,
-                          uint32_t c2) {
-    if (c1 == c2) {
-        return;
-    }
-    for (uint32_t i = 0U; i < rows; i++) {
-        math_i128 t = w[i][c1];
-        w[i][c1] = w[i][c2];
-        w[i][c2] = t;
-    }
-}
-
 int math_snf_i64(const int64_t *mat, uint32_t rows, uint32_t cols, math_snf_res_t *out) {
     if (out == NULL || rows > MATH_MAX_SNF_N || cols > MATH_MAX_SNF_N) {
-        return -1;
-    }
-    if ((rows > 0U && cols > 0U) && mat == NULL) {
         return -1;
     }
     math_memzero(out, sizeof(*out));
     out->rows = rows;
     out->cols = cols;
-    if (rows == 0U || cols == 0U) {
-        return 0;
+    int rc = flow_snf_i64_raw(mat, rows, cols, MATH_MAX_SNF_N, &out->rank, &out->torsion_count,
+                              out->inv_factors, out->torsion);
+    if (rc != 0) {
+        return -1;
     }
-
-    math_i128 w[MATH_MAX_SNF_N][MATH_MAX_SNF_N];
-    for (uint32_t i = 0U; i < rows; i++) {
-        for (uint32_t j = 0U; j < cols; j++) {
-            w[i][j] = (math_i128)mat[(size_t)i * (size_t)cols + (size_t)j];
-        }
-    }
-
-    uint32_t k = 0U;
-    while (k < rows && k < cols) {
-        uint32_t best_r = rows;
-        uint32_t best_c = cols;
-        math_u128 best_abs = 0;
-        for (uint32_t i = k; i < rows; i++) {
-            for (uint32_t j = k; j < cols; j++) {
-                if (w[i][j] != 0) {
-                    math_u128 av = math_abs_i128_u128(w[i][j]);
-                    if (best_r == rows || av < best_abs) {
-                        best_r = i;
-                        best_c = j;
-                        best_abs = av;
-                    }
-                }
-            }
-        }
-        if (best_r == rows) {
-            break;
-        }
-        snf_swap_rows(w, cols, k, best_r);
-        snf_swap_cols(w, rows, k, best_c);
-        if (w[k][k] < 0) {
-            for (uint32_t j = k; j < cols; j++) {
-                w[k][j] = -w[k][j];
-            }
-        }
-
-        for (;;) {
-            int progress = 0;
-            for (uint32_t i = k + 1U; i < rows; i++) {
-                if (w[i][k] != 0) {
-                    math_i128 q = math_sdiv_i128(w[i][k], w[k][k]);
-                    if (q != 0) {
-                        for (uint32_t j = k; j < cols; j++) {
-                            w[i][j] -= q * w[k][j];
-                        }
-                    }
-                    if (w[i][k] != 0) {
-                        snf_swap_rows(w, cols, k, i);
-                        if (w[k][k] < 0) {
-                            for (uint32_t j = k; j < cols; j++) {
-                                w[k][j] = -w[k][j];
-                            }
-                        }
-                        progress = 1;
-                        break;
-                    }
-                }
-            }
-            if (progress != 0) {
-                continue;
-            }
-            for (uint32_t j = k + 1U; j < cols; j++) {
-                if (w[k][j] != 0) {
-                    math_i128 q = math_sdiv_i128(w[k][j], w[k][k]);
-                    if (q != 0) {
-                        for (uint32_t i = k; i < rows; i++) {
-                            w[i][j] -= q * w[i][k];
-                        }
-                    }
-                    if (w[k][j] != 0) {
-                        snf_swap_cols(w, rows, k, j);
-                        if (w[k][k] < 0) {
-                            for (uint32_t i = k; i < rows; i++) {
-                                w[i][k] = -w[i][k];
-                            }
-                        }
-                        progress = 1;
-                        break;
-                    }
-                }
-            }
-            if (progress != 0) {
-                continue;
-            }
-            uint32_t bad_i = rows;
-            for (uint32_t i = k + 1U; i < rows && bad_i == rows; i++) {
-                for (uint32_t j = k + 1U; j < cols; j++) {
-                    if (math_smod_i128(w[i][j], w[k][k]) != 0) {
-                        bad_i = i;
-                        break;
-                    }
-                }
-            }
-            if (bad_i != rows) {
-                for (uint32_t j = k; j < cols; j++) {
-                    w[k][j] += w[bad_i][j];
-                }
-                progress = 1;
-            }
-            if (progress == 0) {
-                break;
-            }
-        }
-        if (w[k][k] < 0) {
-            w[k][k] = -w[k][k];
-        }
-        if (w[k][k] > (math_i128)INT64_MAX) {
-            return -1;
-        }
-        out->inv_factors[k] = (int64_t)w[k][k];
-        if (out->inv_factors[k] > 1) {
-            out->torsion[out->torsion_count++] = (uint64_t)out->inv_factors[k];
-        }
-        k++;
-    }
-    out->rank = k;
     return 0;
-}
-
-static const int64_t *cx_boundary_ptr(const math_complex_t *cx, uint32_t k) {
-    if (k == 1U) {
-        return cx->d1;
-    }
-    if (k == 2U) {
-        return cx->d2;
-    }
-    if (k == 3U) {
-        return cx->d3;
-    }
-    if (k == 4U) {
-        return cx->d4;
-    }
-    return NULL;
-}
-
-static uint32_t check_chain_pair_zero(const int64_t *a, const int64_t *b, uint32_t m, uint32_t n,
-                                      uint32_t p) {
-    if (m == 0U || n == 0U || p == 0U) {
-        return 1U;
-    }
-    if (a == NULL || b == NULL) {
-        return 0U;
-    }
-    for (uint32_t i = 0U; i < m; i++) {
-        for (uint32_t j = 0U; j < p; j++) {
-            math_i128 sum = 0;
-            for (uint32_t r = 0U; r < n; r++) {
-                sum += (math_i128)a[(size_t)i * (size_t)n + (size_t)r] *
-                       (math_i128)b[(size_t)r * (size_t)p + (size_t)j];
-            }
-            if (sum != 0) {
-                return 0U;
-            }
-        }
-    }
-    return 1U;
 }
 
 int math_compute_homology(const math_complex_t *cx, math_homology_res_t *out) {
@@ -428,59 +165,12 @@ int math_compute_homology(const math_complex_t *cx, math_homology_res_t *out) {
     }
     math_memzero(out, sizeof(*out));
     out->max_dim = cx->max_dim;
-    for (uint32_t d = 0U; d <= cx->max_dim; d++) {
-        if (cx->f_cnt[d] > MATH_MAX_CX_F) {
-            return -1;
-        }
-    }
-
-    out->chain_sq_ok = 1U;
-    for (uint32_t k = 1U; k < cx->max_dim; k++) {
-        const int64_t *dk = cx_boundary_ptr(cx, k);
-        const int64_t *dk1 = cx_boundary_ptr(cx, k + 1U);
-        if (check_chain_pair_zero(dk, dk1, cx->f_cnt[k - 1U], cx->f_cnt[k], cx->f_cnt[k + 1U]) ==
-            0U) {
-            out->chain_sq_ok = 0U;
-        }
-    }
-
-    uint32_t ranks[MATH_CX_DIMS + 1U] = {0U, 0U, 0U, 0U, 0U, 0U};
-    for (uint32_t k = 1U; k <= cx->max_dim; k++) {
-        math_snf_res_t snf;
-        const int64_t *dk = cx_boundary_ptr(cx, k);
-        if (math_snf_i64(dk, cx->f_cnt[k - 1U], cx->f_cnt[k], &snf) != 0) {
-            return -1;
-        }
-        ranks[k] = snf.rank;
-        for (uint32_t ti = 0U; ti < snf.torsion_count; ti++) {
-            if (out->torsion_count < MATH_MAX_SNF_N) {
-                out->torsion_dim[out->torsion_count] = k - 1U;
-                out->torsion_order[out->torsion_count] = snf.torsion[ti];
-                out->torsion_count++;
-            }
-        }
-    }
-
-    int32_t ef = 0;
-    int32_t eb = 0;
-    for (uint32_t d = 0U; d <= cx->max_dim; d++) {
-        int32_t bk = (int32_t)cx->f_cnt[d] - (int32_t)ranks[d] - (int32_t)ranks[d + 1U];
-        if (bk < 0) {
-            return -1;
-        }
-        out->betti[d] = (uint32_t)bk;
-        if ((d & 1U) == 0U) {
-            ef += (int32_t)cx->f_cnt[d];
-            eb += bk;
-        } else {
-            ef -= (int32_t)cx->f_cnt[d];
-            eb -= bk;
-        }
-    }
-    out->euler_f = ef;
-    out->euler_b = eb;
-    out->euler_poincare_ok = (ef == eb) ? 1U : 0U;
-    return 0;
+    const int64_t *const d_ptrs[4] = {cx->d1, cx->d2, cx->d3, cx->d4};
+    int rc = flow_compute_homology_raw(cx->max_dim, MATH_MAX_CX_F, MATH_MAX_SNF_N, cx->f_cnt,
+                                       d_ptrs, &out->chain_sq_ok, &out->euler_poincare_ok,
+                                       &out->torsion_count, &out->euler_f, &out->euler_b,
+                                       out->betti, out->torsion_dim, out->torsion_order);
+    return rc;
 }
 
 /* ============================================================================
@@ -1725,80 +1415,13 @@ int math_classify_frontier(uint32_t problem_id, math_frontier_res_t *out) {
 
 int math_wire_encode_rec(const math_wire_rec_t *rec, uint8_t *out, size_t out_cap,
                          size_t *out_len) {
-    if (rec == NULL || out == NULL || out_len == NULL) {
-        return -1;
-    }
-    if (out_cap < (size_t)MATH_WIRE_HEADER_BYTES + (size_t)MATH_WIRE_TAG_BYTES) {
-        return -1;
-    }
-    size_t body_cap = out_cap - (size_t)MATH_WIRE_TAG_BYTES;
-    flow_ir_wire_write_le32(out + 0U, MATH_WIRE_MAGIC);
-    out[4] = MATH_WIRE_VERSION;
-    size_t pos = (size_t)MATH_WIRE_HEADER_BYTES;
-    if (!flow_wire_put_varu64(out, body_cap, &pos, (uint64_t)rec->kind) ||
-        !flow_wire_put_varu64(out, body_cap, &pos, (uint64_t)rec->preset_id) ||
-        !flow_wire_put_varu64(out, body_cap, &pos, (uint64_t)rec->status_flags)) {
-        return -1;
-    }
-    for (size_t i = 0U; i < 4U; i++) {
-        uint64_t zz = math_wire_zigzag_encode(rec->invariants[i]);
-        if (!flow_wire_put_varu64(out, body_cap, &pos, zz)) {
-            return -1;
-        }
-    }
-    *out_len = flow_ir_wire_seal_trailer(out, pos);
-    return 0;
+    return flow_wire_rec4_encode(MATH_WIRE_MAGIC, MATH_WIRE_VERSION, rec, out, out_cap, out_len)
+               ? 0
+               : -1;
 }
 
 int math_wire_decode_rec(const uint8_t *in, size_t in_len, math_wire_rec_t *out) {
-    if (in == NULL || out == NULL) {
-        return -1;
-    }
-    if (in_len < (size_t)MATH_WIRE_MIN_BYTES) {
-        return -1;
-    }
-    if (flow_ir_wire_read_le32(in + 0U) != MATH_WIRE_MAGIC || in[4] != MATH_WIRE_VERSION) {
-        return -1;
-    }
-    if (in_len > (size_t)MATH_WIRE_MAX_BYTES) {
-        return -1;
-    }
-    size_t body_len = in_len - (size_t)MATH_WIRE_TAG_BYTES;
-    uint64_t expected_tag = flow_ir_wire_fnv1a64(in, body_len);
-    uint64_t got_tag = flow_ir_wire_read_le64(in + body_len);
-    if (got_tag != expected_tag) {
-        return -1;
-    }
-
-    size_t pos = (size_t)MATH_WIRE_HEADER_BYTES;
-    uint64_t kind64 = UINT64_C(0);
-    uint64_t id64 = UINT64_C(0);
-    uint64_t flags64 = UINT64_C(0);
-    if (!flow_wire_get_varu64(in, body_len, &pos, &kind64) || kind64 > (uint64_t)UINT32_MAX ||
-        !flow_wire_get_varu64(in, body_len, &pos, &id64) || id64 > (uint64_t)UINT32_MAX ||
-        !flow_wire_get_varu64(in, body_len, &pos, &flags64) || flags64 > (uint64_t)UINT32_MAX) {
-        return -1;
-    }
-    int64_t inv[4] = {0, 0, 0, 0};
-    for (size_t i = 0U; i < 4U; i++) {
-        uint64_t zz = UINT64_C(0);
-        if (!flow_wire_get_varu64(in, body_len, &pos, &zz)) {
-            return -1;
-        }
-        inv[i] = math_wire_zigzag_decode(zz);
-    }
-    if (pos != body_len) {
-        return -1;
-    }
-    math_memzero(out, sizeof(*out));
-    out->kind = (uint32_t)kind64;
-    out->preset_id = (uint32_t)id64;
-    out->status_flags = (uint32_t)flags64;
-    for (size_t i = 0U; i < 4U; i++) {
-        out->invariants[i] = inv[i];
-    }
-    out->tag = got_tag;
-    return 0;
+    return flow_wire_rec4_decode(MATH_WIRE_MAGIC, MATH_WIRE_VERSION, in, in_len, out) ? 0 : -1;
 }
 
 int math_walsh_n4(uint16_t tt, int32_t out_w[16], int32_t *max_abs_out, uint32_t *parseval_out) {
