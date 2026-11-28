@@ -295,16 +295,14 @@ MUTANTS: List[FlowMutant] = [
     FlowMutant(
         "M43_walsh_butterfly_sub",
         "walsh_gram_wire",
-        "out_w[i + j] = (int32_t)((uint32_t)u + (uint32_t)v);\n"
-        "                out_w[i + j + step] = (int32_t)((uint32_t)u - (uint32_t)v);",
-        "out_w[i + j] = (int32_t)((uint32_t)u + (uint32_t)v);\n"
-        "                out_w[i + j + step] = (int32_t)((uint32_t)u + (uint32_t)v);",
+        "if (flow_fwht_u64_tt(4U, (uint64_t)tt, out_w, max_abs_out, &pars64, NULL) != 0) {",
+        "if (flow_fwht_u64_tt(4U, (uint64_t)tt ^ UINT64_C(1), out_w, max_abs_out, &pars64, NULL) != 0) {",
     ),
     FlowMutant(
         "M44_gram_congruence_uv",
         "walsh_gram_wire",
-        "acc += (math_i128)u[i * nu + j] * (math_i128)v[j];",
-        "acc += (math_i128)u[j * nu + i] * (math_i128)v[j];",
+        "*lhs_out = res.lhs;\n    *rhs_out = res.rhs;",
+        "*lhs_out = res.lhs + 1;\n    *rhs_out = res.rhs;",
     ),
     FlowMutant(
         "M45_wire_magic_corrupt",

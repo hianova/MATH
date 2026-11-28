@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: MIT */
+#include "flow_gram_walsh_ring0.h"
 #include "flow_snf_ring0.h"
 #include "math_core.h"
 #include "math_wire.h"
@@ -1426,7 +1427,7 @@ int math_wire_decode_rec(const uint8_t *in, size_t in_len, math_wire_rec_t *out)
 
 int math_walsh_n4(uint16_t tt, int32_t out_w[16], int32_t *max_abs_out, uint32_t *parseval_out) {
     uint64_t pars64 = UINT64_C(0);
-    if (math_fwht_u64_tt(4U, (uint64_t)tt, out_w, max_abs_out, &pars64, NULL) != 0) {
+    if (flow_fwht_u64_tt(4U, (uint64_t)tt, out_w, max_abs_out, &pars64, NULL) != 0) {
         return -1;
     }
     if (parseval_out != NULL) {
@@ -1437,67 +1438,16 @@ int math_walsh_n4(uint16_t tt, int32_t out_w[16], int32_t *max_abs_out, uint32_t
 
 int math_quadform_congruence_check(uint32_t n, const int64_t *q, const int64_t *u, const int64_t *v,
                                    int64_t *lhs_out, int64_t *rhs_out) {
-    if (q == NULL || u == NULL || v == NULL || lhs_out == NULL || rhs_out == NULL || n == 0U ||
-        n > MATH_MAX_QUAD_N) {
+    if (lhs_out == NULL || rhs_out == NULL || n == 0U || n > MATH_MAX_QUAD_N) {
         return -1;
     }
-    size_t nu = (size_t)(n & UINT32_C(15));
-    if (nu == 0U || nu > (size_t)MATH_MAX_QUAD_N) {
+    flow_gram_res_t res;
+    if (flow_gram_congruence_i128(n, q, u, v, &res) != 0) {
         return -1;
     }
-    math_i128 qu[MATH_MAX_QUAD_N][MATH_MAX_QUAD_N];
-    math_i128 g[MATH_MAX_QUAD_N][MATH_MAX_QUAD_N];
-    for (size_t i = 0U; i < nu; i++) {
-        for (size_t j = 0U; j < nu; j++) {
-            math_i128 acc = 0;
-            for (size_t k = 0U; k < nu; k++) {
-                acc += (math_i128)q[i * nu + k] * (math_i128)u[k * nu + j];
-            }
-            qu[i][j] = acc;
-        }
-    }
-    for (size_t a = 0U; a < nu; a++) {
-        for (size_t b = 0U; b < nu; b++) {
-            math_i128 acc = 0;
-            for (size_t i = 0U; i < nu; i++) {
-                acc += (math_i128)u[i * nu + a] * qu[i][b];
-            }
-            g[a][b] = acc;
-        }
-    }
-    math_i128 lhs = 0;
-    for (size_t a = 0U; a < nu; a++) {
-        math_i128 gv = 0;
-        for (size_t b = 0U; b < nu; b++) {
-            gv += g[a][b] * (math_i128)v[b];
-        }
-        lhs += (math_i128)v[a] * gv;
-    }
-
-    math_i128 uv[MATH_MAX_QUAD_N];
-    for (size_t i = 0U; i < nu; i++) {
-        math_i128 acc = 0;
-        for (size_t j = 0U; j < nu; j++) {
-            acc += (math_i128)u[i * nu + j] * (math_i128)v[j];
-        }
-        uv[i] = acc;
-    }
-    math_i128 rhs = 0;
-    for (size_t i = 0U; i < nu; i++) {
-        math_i128 q_uv = 0;
-        for (size_t j = 0U; j < nu; j++) {
-            q_uv += (math_i128)q[i * nu + j] * uv[j];
-        }
-        rhs += uv[i] * q_uv;
-    }
-
-    if (lhs < (math_i128)INT64_MIN || lhs > (math_i128)INT64_MAX || rhs < (math_i128)INT64_MIN ||
-        rhs > (math_i128)INT64_MAX) {
-        return -1;
-    }
-    *lhs_out = (int64_t)lhs;
-    *rhs_out = (int64_t)rhs;
-    return (lhs == rhs) ? 0 : -1;
+    *lhs_out = res.lhs;
+    *rhs_out = res.rhs;
+    return (res.congruence_ok != 0U) ? 0 : -1;
 }
 
 /* ============================================================================
@@ -1522,55 +1472,9 @@ static uint32_t popcount_u32(uint32_t v) {
     return c;
 }
 
-static void fwht_u64_tt_unchecked(uint32_t n, uint64_t tt, int32_t *out_w, int32_t *max_abs_out,
-                                  uint64_t *parseval_out, uint64_t *u2_sum_out) {
-    uint32_t len = UINT32_C(1) << n;
-    for (uint32_t x = 0U; x < len; x++) {
-        out_w[x] = (((tt >> x) & UINT64_C(1)) != UINT64_C(0)) ? -1 : 1;
-    }
-    for (uint32_t step = 1U; step < len; step <<= 1U) {
-        uint32_t stride = step << 1U;
-        for (uint32_t i = 0U; i < len; i += stride) {
-            for (uint32_t j = 0U; j < step; j++) {
-                int32_t u = out_w[i + j];
-                int32_t v = out_w[i + j + step];
-                out_w[i + j] = (int32_t)((uint32_t)u + (uint32_t)v);
-                out_w[i + j + step] = (int32_t)((uint32_t)u - (uint32_t)v);
-            }
-        }
-    }
-    int32_t max_abs = 0;
-    uint64_t parseval = UINT64_C(0);
-    uint64_t u2 = UINT64_C(0);
-    for (uint32_t a = 0U; a < len; a++) {
-        int32_t w = out_w[a];
-        uint32_t uav = (w < 0) ? (UINT32_C(0) - (uint32_t)w) : (uint32_t)w;
-        int32_t av = (int32_t)uav;
-        if (av > max_abs) {
-            max_abs = av;
-        }
-        uint64_t w2 = (uint64_t)uav * (uint64_t)uav;
-        parseval += w2;
-        u2 += w2 * w2;
-    }
-    if (max_abs_out != NULL) {
-        *max_abs_out = max_abs;
-    }
-    if (parseval_out != NULL) {
-        *parseval_out = parseval;
-    }
-    if (u2_sum_out != NULL) {
-        *u2_sum_out = u2;
-    }
-}
-
 int math_fwht_u64_tt(uint32_t n, uint64_t tt, int32_t *out_w, int32_t *max_abs_out,
                      uint64_t *parseval_out, uint64_t *u2_sum_out) {
-    if (out_w == NULL || n == 0U || n > 6U) {
-        return -1;
-    }
-    fwht_u64_tt_unchecked(n, tt, out_w, max_abs_out, parseval_out, u2_sum_out);
-    return 0;
+    return flow_fwht_u64_tt(n, tt, out_w, max_abs_out, parseval_out, u2_sum_out);
 }
 
 uint32_t math_alg_deg_u64(uint32_t n, uint64_t tt) {
@@ -1725,13 +1629,15 @@ int math_check_bent6_class(uint32_t class_id, math_bent6_res_t *out) {
 
 int math_gowers_u3_u64(uint32_t n, uint32_t tt, uint64_t *u2_out, uint64_t *u3_out,
                        uint64_t *u3_num_out) {
-    if (n == 0U || n > 5U) {
+    if (n > 5U) {
+        return -1;
+    }
+    int32_t w[32];
+    uint64_t u2 = UINT64_C(0);
+    if (flow_fwht_u64_tt(n, (uint64_t)tt, w, NULL, NULL, &u2) != 0) {
         return -1;
     }
     uint32_t len = UINT32_C(1) << n;
-    int32_t w[32];
-    uint64_t u2 = UINT64_C(0);
-    fwht_u64_tt_unchecked(n, (uint64_t)tt, w, NULL, NULL, &u2);
     uint64_t u3 = UINT64_C(0);
     for (uint32_t h = 0U; h < len; h++) {
         uint64_t deriv_tt = UINT64_C(0);
@@ -1743,7 +1649,9 @@ int math_gowers_u3_u64(uint32_t n, uint32_t tt, uint64_t *u2_out, uint64_t *u3_o
             }
         }
         uint64_t hu2 = UINT64_C(0);
-        fwht_u64_tt_unchecked(n, deriv_tt, w, NULL, NULL, &hu2);
+        if (flow_fwht_u64_tt(n, deriv_tt, w, NULL, NULL, &hu2) != 0) {
+            return -1;
+        }
         u3 += hu2;
     }
     if (u2_out != NULL) {
