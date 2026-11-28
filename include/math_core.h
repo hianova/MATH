@@ -297,6 +297,91 @@ int math_walsh_n4(uint16_t tt, int32_t out_w[16], int32_t *max_abs_out, uint32_t
 int math_quadform_congruence_check(uint32_t n, const int64_t *q, const int64_t *u, const int64_t *v,
                                    int64_t *lhs_out, int64_t *rhs_out);
 
+#define MATH_MC_MAX_GATES   UINT32_C(8)
+#define MATH_BENT6_C1       UINT32_C(0)
+#define MATH_BENT6_C2       UINT32_C(1)
+#define MATH_BENT6_C3       UINT32_C(2)
+#define MATH_BENT6_C4       UINT32_C(3)
+#define MATH_BENT6_COUNT    UINT32_C(4)
+
+#define MATH_U3_PAIR_COUNT  UINT32_C(2)
+
+#define MATH_CAPSET_N3      UINT32_C(3)
+#define MATH_CAPSET_N4      UINT32_C(4)
+#define MATH_CAPSET_N5      UINT32_C(5)
+#define MATH_CAPSET_MAX_LEN UINT32_C(64)
+
+typedef struct {
+    uint32_t lhs_mask;
+    uint32_t rhs_mask;
+} math_mc_gate_t;
+
+typedef struct {
+    uint32_t num_inputs;
+    uint32_t num_gates;
+    uint32_t out_mask;
+    uint32_t pad;
+    math_mc_gate_t gates[MATH_MC_MAX_GATES];
+} math_mc_circuit_t;
+
+typedef struct {
+    uint32_t class_id;
+    uint32_t is_bent;
+    uint32_t mc_gates;
+    uint32_t circuit_ok;
+    uint32_t nonlinearity;
+    uint32_t alg_deg;
+    uint64_t tt;
+    uint64_t parseval_sum;
+    uint64_t u2_sum;
+    int32_t walsh[64];
+} math_bent6_res_t;
+
+typedef struct {
+    uint32_t pair_id;
+    uint32_t tt1;
+    uint32_t tt2;
+    uint32_t deg1;
+    uint32_t deg2;
+    uint32_t nl1;
+    uint32_t nl2;
+    uint32_t mc1;
+    uint32_t mc2;
+    uint32_t circuit1_ok;
+    uint32_t circuit2_ok;
+    uint32_t spectrum_match;
+    uint32_t blind_spot_verified;
+    uint32_t pad;
+    uint64_t u2_1;
+    uint64_t u2_2;
+    uint64_t u3_1;
+    uint64_t u3_2;
+    uint64_t u3_num1;
+    uint64_t u3_num2;
+} math_u3_blind_spot_res_t;
+
+typedef struct {
+    uint32_t n;
+    uint32_t size;
+    uint32_t strictly_inc;
+    uint32_t bounds_ok;
+    uint32_t zero_3ap_ok;
+    uint32_t is_capset;
+} math_capset_res_t;
+
+int math_fwht_u64_tt(uint32_t n, uint64_t tt, int32_t *out_w, int32_t *max_abs_out,
+                     uint64_t *parseval_out, uint64_t *u2_sum_out);
+uint32_t math_alg_deg_u64(uint32_t n, uint64_t tt);
+int math_mc_eval_circuit(const math_mc_circuit_t *c, uint32_t x, uint32_t *bit_out);
+int math_mc_circuit_matches_tt(const math_mc_circuit_t *c, uint64_t tt, uint32_t *match_out);
+int math_preset_bent6(uint32_t class_id, uint64_t *tt_out, math_mc_circuit_t *circ_out);
+int math_check_bent6_class(uint32_t class_id, math_bent6_res_t *out);
+int math_gowers_u3_u64(uint32_t n, uint32_t tt, uint64_t *u2_out, uint64_t *u3_out,
+                       uint64_t *u3_num_out);
+int math_check_u3_blind_spot_pair(uint32_t pair_id, math_u3_blind_spot_res_t *out);
+int math_preset_capset(uint32_t n, uint32_t *pts_out, uint32_t *len_out);
+int math_check_capset(uint32_t n, const uint32_t *pts, uint32_t len, math_capset_res_t *out);
+
 #ifdef __cplusplus
 }
 #endif

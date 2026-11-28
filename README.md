@@ -1,6 +1,6 @@
-# MATH v1.5.0
+# MATH v1.6.0
 
-**Atlas of Mathematical Classification, Cryptography & Frontier Complexity Boundaries — Pure-`Init` 15-Pillar Lean 4 Tower, Ring-0 Exact Kernel & INFO Proof-DAG MDL Gate**
+**Atlas of Mathematical Classification, Cryptography & Frontier Complexity Boundaries — Pure-`Init` 17-Pillar Lean 4 Tower, Ring-0 Exact Kernel & INFO Proof-DAG MDL Gate**
 
 Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `flow_wire_pack.h` + `flow_sabotage_runner`) and audited by [`INFO`](../INFO) (`info_lean_distill` + `.infp v2` zero-heap proof-DAG roundtrip & isolated `Challenge` replay).
 
@@ -8,7 +8,7 @@ Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `
 
 ## Architecture
 
-### 1. Zero-Mathlib (`Init`-only) 15-Pillar Lean 4 Tower (`380` Theorems, `0 sorry`, `0 axiom`)
+### 1. Zero-Mathlib (`Init`-only) 17-Pillar Lean 4 Tower (`414` Public Theorems / `641` Total, `0 sorry`, `0 axiom`)
 
 | Pillar | Module | Focus | Theorems |
 | :--- | :--- | :--- | :---: |
@@ -26,8 +26,10 @@ Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `
 | **Layer 4c** | `Math/MillenniumAndPrimes.lean` | Tiers 5–6 Millennium, Primes & 25-Problem Unification: $\zeta(s)=0$ critical-line reflection & Möbius identity ($\le 30$), $\nabla\cdot u=0$ Navier–Stokes viscous decay vs Euler, Yang–Mills $\Delta>0$ & $\mathfrak{su}(2)$ Jacobi identity, K3 Hodge diamond ($\chi=24$), BSD Hasse & $E_5/E_6$ rational points, Collatz $2^k \to 1$ & $27 \to 1$ in 111 steps, Goldbach $4..200$, Twin Primes $6\mid(p+1)$ & 8 pairs $<100$, exhaustive `5+4+3+4+5+4=25` Atlas unification | `26` |
 | **Layer 4d** | `Math/FiniteForm.lean` | General `Fin m -> Fin n -> Int` Matrix/Form & Alternating Chain Engine: transpose adjointness $\langle u, Av\rangle = \langle A^T u, v\rangle$, arbitrary-$n$ Gram congruence $v^T(U^T Q U)v = (Uv)^T Q(Uv)$, arbitrary-$d$ Euler–Poincaré over `GradedComplex d`, exact bridges to `Algebra`, `Lattice` ($E_8$), `Homology`, and `Knot3D` (`V + V^T`) | `29` |
 | **Layer 4e** | `Math/AdditiveSpectrum.lean` | Additive Combinatorics, Walsh–Hadamard & `Knot3D × LieAlgebra` Quantum-Group Bridge: arbitrary-$n$ Walsh–Parseval identity, covering-radius lower bound, `Bent-1 (0x0356)` vs `PARITY_4 (0x6996)` spectral separation, finite sumset $|A+B|\ge |A|+|B|-1$, Cauchy–Schwarz additive energy $(|A|^2)^2 \le |A+A|E(A)$, $\mathfrak{su}(2)$ Casimir spacing $2j+3$, palindromic $q$-integers & trefoil chirality | `22` |
-| **Layer 4f** | `Math/BooleanComplexity.lean` | GF(2) Multiplicative Complexity, Gowers $U^3$ & $\mathbb{F}_3^n$ Cap-Sets: straight-line AND-XOR evaluator `evalMcCircuit`, proven-equivalent `fwhtVec`, Rothaus–Dillon $n=6$ Bent `C1..C4` flatness & exact `MC = {3,4,4,5}` circuits, $n=4$ Gowers $U^3$ non-monotonicity (`403456 > 360448`), $n=5$ $\deg=4$ $U^3$ blind-spot witness separations (`0x0003996c`/`0x00cacaa0`, `0xf8887000`/`0x62e240c0`), & formal zero-3AP $\mathbb{F}_3^n$ Cap-Set witnesses (`n=3: 9`, `n=4: 20`, `n=5: 45`) | `22` |
-| **Umbrella & ABI** | `Math/Theory.lean`, `Math.lean` | Re-exports all 15 pillars (`380` theorems); compiles 256-slot `16,384 B` `MathArenaMap` C17 ABI header (`build/math_schema_abi.h`) | — |
+| **Layer 4f** | `Math/BooleanComplexity.lean` | GF(2) Multiplicative Complexity, Gowers $U^3$ & $\mathbb{F}_3^n$ Cap-Sets: straight-line AND-XOR evaluator `evalMcCircuit`, proven-equivalent `fwhtVec`, Rothaus–Dillon $n=6$ Bent `C1..C4` flatness & exact `MC = {3,4,4,5}` circuits, $n=4$ Gowers $U^3$ non-monotonicity (`403456 > 360448`), $n=5$ $\deg=4$ $U^3$ blind-spot witness separations (`0x0003996c`/`0x00cacaa0`, `0xf8887000`/`0x62e240c0`), & formal zero-3AP $\mathbb{F}_3^n$ Cap-Set witnesses (`n=3: 9`, `n=4: 20`, `n=5: 45`) | `23` |
+[redacted historical line]
+| **Layer 4h** | `Math/ExtremalWitnesses.lean` | Extremal Combinatorics Witness Certificates (Pure-`Init` Lean 4): `forallPow2`/`forallMaskSet` combinators, $\mathbb{F}_3^7$ zero-3AP Cap-Set witness (`225 > 224`), exact Schur sum-free witnesses `S(4) >= 44` & `S(5) >= 160`, exact Ramsey lower-bound graphs `R(4,4) > 17`, `R(4,5) > 24`, & `R(5,5) > 41`, & Van der Waerden witnesses `W(2;4,4) > 34`, `W(2;3,6) > 31`, & `W(3;3,3,3) > 26` | `14` |
+| **Umbrella & ABI** | `Math/Theory.lean`, `Math.lean` | Re-exports all 17 pillars (`414` public / `641` total theorems); compiles 256-slot `16,384 B` `MathArenaMap` C17 ABI header (`build/math_schema_abi.h`) | — |
 
 ---
 
@@ -52,22 +54,24 @@ Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `
 - **Canonical Packed Binary Wire Codec (`include/math_wire.h`, `"MTH2"`)**: Built on `FLOW/sdk/flow_wire_pack.h` (canonical ULEB128 varints, zigzag signed invariants, FNV-1a64 integrity trailer, `20..80 B` bounded payload) with `pack-wire` / `unpack-wire` CLI and strict truncation/non-canonical varint rejection.
 [redacted historical line]
 
+- **Scope Note**: Pillars 1–15 are backed by both Lean 4 proofs and the Ring-0 C17 / Python oracle / `math_falsify.smt2` cross-checks below; Pillars 16–17 (`Math/SboxComplexity.lean` and `Math/ExtremalWitnesses.lean`) are standalone Pure-`Init` Lean 4 certificate modules verified via `leanchecker` (`Gate 0`) and `INFO` Proof-DAG distillation + isolated `Challenge` replay (`distill`).
+
 ---
 
 ## 8-Gate Verification, Z3 & INFO MDL Distill
 
 | Gate | Command | What It Proves |
 | :--- | :--- | :--- |
-| **Gate 0** | `make gate0` | 17 Lean modules compile (`Init` only, `380` theorems across 15 pillars), `0 sorry`/`0 axiom`, `leanchecker` passes, `math_schema_abi.h` bit-exact |
+| **Gate 0** | `make gate0` | 19 Lean modules compile (`Init` only, `414` public / `641` total theorems across 17 pillars), `0 sorry`/`0 axiom`, `leanchecker` passes, `math_schema_abi.h` bit-exact |
 | **Gate 1** | `make gate1` | `clang-format --dry-run --Werror` + `clang-tidy` zero warnings |
 | **Gate 2** | `make gate2` | `math_ring0.o`: `0` undefined symbols, `0` hardware div / FP / SIMD / `blr` instructions |
-| **Gate 3** | `make gate3` | `./build/math selftest`: 29 test suites `T1..T29` (`fails=0`) |
+| **Gate 3** | `make gate3` | `./build/math selftest`: 32 test suites `T1..T32` (`fails=0`) |
 | **Gate 4** | `make gate4` | `./build/math`: zero `leanshared`, zero heap allocation (`malloc`/`free`/`calloc`/`realloc`) |
-| **Gate 5** | `make gate5` | `oracles/verify_math_oracle.py`: independent exact Python verification of all lattices, complexes, surgery, knots, Lie Cartans, perm/det, crypto, NT, 25 frontier IDs, `check-walsh`, `pack-wire`/`unpack-wire` (`MTH2`), & 11 `leanchecker`-verified Lean certs |
-| **Gate 6** | `make gate6` | `tools/math_sabotage_check.py`: `46/46` single-fault Ring-0 mutants across 15 categories killed |
+| **Gate 5** | `make gate5` | `oracles/verify_math_oracle.py`: independent exact Python verification of all lattices, complexes, surgery, knots, Lie Cartans, perm/det, crypto, NT, 25 frontier IDs, `check-walsh`, `check-bent6`, `check-u3-blindspot`, `check-capset`, `pack-wire`/`unpack-wire` (`MTH2`), & 12 `leanchecker`-verified Lean certs |
+| **Gate 6** | `make gate6` | `tools/math_sabotage_check.py`: `50/50` single-fault Ring-0 mutants across 16 categories killed |
 [redacted historical line]
 [redacted historical line]
-| **SMT2** | `z3 proofs/math_falsify.smt2` | 17 QF_LIA decidability, anti-vacuity, LP duality, UG frustration, twin prime mod-6, K3 Hodge Euler, 2D Gram congruence, Walsh butterfly, $\mathfrak{su}(2)$ Casimir spacing & theory-falsification checks |
+| **SMT2** | `z3 proofs/math_falsify.smt2` | 19 QF_LIA decidability, anti-vacuity, LP duality, UG frustration, twin prime mod-6, K3 Hodge Euler, 2D Gram congruence, Walsh butterfly, $\mathfrak{su}(2)$ Casimir spacing, Bent-6/Gowers $U^3$, $\mathbb{F}_3^n$ zero-3AP & theory-falsification checks |
 
 ---
 

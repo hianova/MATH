@@ -295,8 +295,10 @@ MUTANTS: List[FlowMutant] = [
     FlowMutant(
         "M43_walsh_butterfly_sub",
         "walsh_gram_wire",
-        "out_w[i + j] = u + v;\n                out_w[i + j + step] = u - v;",
-        "out_w[i + j] = u + v;\n                out_w[i + j + step] = u + v;",
+        "out_w[i + j] = (int32_t)((uint32_t)u + (uint32_t)v);\n"
+        "                out_w[i + j + step] = (int32_t)((uint32_t)u - (uint32_t)v);",
+        "out_w[i + j] = (int32_t)((uint32_t)u + (uint32_t)v);\n"
+        "                out_w[i + j + step] = (int32_t)((uint32_t)u + (uint32_t)v);",
     ),
     FlowMutant(
         "M44_gram_congruence_uv",
@@ -315,6 +317,31 @@ MUTANTS: List[FlowMutant] = [
         "walsh_gram_wire",
         "if (got_tag != expected_tag) {\n        return -1;\n    }",
         "if (got_tag != expected_tag && 0) {\n        return -1;\n    }",
+    ),
+    # 16. boolean_complexity (4)
+    FlowMutant(
+        "M47_mc_circuit_and_or",
+        "boolean_complexity",
+        "if (lhs != UINT32_C(0) && rhs != UINT32_C(0)) {",
+        "if (lhs != UINT32_C(0) || rhs != UINT32_C(0)) {",
+    ),
+    FlowMutant(
+        "M48_anf_mobius_xor",
+        "boolean_complexity",
+        "anf[mask] ^= anf[mask ^ step];",
+        "anf[mask] |= anf[mask ^ step];",
+    ),
+    FlowMutant(
+        "M49_gowers_u3_deriv_or",
+        "boolean_complexity",
+        "if ((bit_x ^ bit_xh) != UINT64_C(0)) {",
+        "if ((bit_x | bit_xh) != UINT64_C(0)) {",
+    ),
+    FlowMutant(
+        "M50_capset_neg_sum3",
+        "boolean_complexity",
+        "(void)math_udivmod_u64(UINT64_C(6) - (dx + dy), UINT64_C(3), &d);",
+        "(void)math_udivmod_u64(UINT64_C(5) - (dx + dy), UINT64_C(3), &d);",
     ),
 ]
 
