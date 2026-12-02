@@ -933,9 +933,10 @@ static void write_frontier_json(FILE *fp, const math_frontier_res_t *fr) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 2) {
+    int is_help = (argc >= 2 && (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0));
+    if (argc < 2 || is_help) {
         fprintf(
-            stderr,
+            is_help ? stdout : stderr,
             "Usage:\n"
             "  math selftest\n"
             "  math classify-lattice  --preset <e8|neg_e8|h|cp2|s2xs2|enriques|k3|2e8> [--out-json <p>]\n"
@@ -957,7 +958,7 @@ int main(int argc, char **argv) {
             "  math hunt <e8-separation|k3-eleven-eighths|rp2-torsion|dim7-exotic|trefoil-chiral|"
 [redacted historical line]
             "collatz-27-goldbach> [--out-lean <p>] [--out-json <p>]\n");
-        return 1;
+        return is_help ? 0 : 1;
     }
 
     const char *cmd = argv[1];
