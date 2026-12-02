@@ -50,7 +50,7 @@ OLEANS := \
 C_SOURCES := src/math_ring0.c src/math_cli.c
 C_HEADERS := include/math_core.h include/math_wire.h src/math_cert.h
 
-.PHONY: all lean fmt verify-all gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7 distill clean
+.PHONY: all lean fmt verify-all test gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7 distill clean
 
 all: lean $(RING0_OBJ) $(MATH_BIN)
 
@@ -267,6 +267,11 @@ gate7: $(MATH_BIN)
 
 verify-all: gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7
 	@echo "[MATH] ALL 8 VERIFICATION GATES PASSED."
+
+test: $(MATH_BIN) gate2 gate3 gate4
+	$(CC) $(C17_RING0_FLAGS) -c tests/test_ring0_headers.c -o build/test_ring0_headers_r0.o
+	cc -std=c17 -Wall -Wextra -Werror -Iinclude -isystem $(FLOW_DIR)/core -isystem $(FLOW_DIR)/sdk tests/test_ring0_headers.c -o build/test_ring0_headers
+	./build/test_ring0_headers
 
 distill: $(OLEANS)
 	@echo "[INFO-Distill] Auditing dead fields, unused hypotheses, .infp v2 codec & isolated Challenge replay"
