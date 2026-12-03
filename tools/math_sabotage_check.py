@@ -17,11 +17,11 @@ from typing import List
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FLOW_DIR = Path(os.environ.get("FLOW_DIR", str(REPO_ROOT.parent / "FLOW"))).resolve()
-FLOW_TOOLS = FLOW_DIR / "sdk" / "tools"
+FLOW_TOOLS = FLOW_DIR / "tools"
 if str(FLOW_TOOLS) not in sys.path:
     sys.path.insert(0, str(FLOW_TOOLS))
 
-from flow_sabotage_runner import FlowMutant, run_sabotage_suite  # type: ignore  # noqa: E402
+from flow_sabotage_runner import FlowMutant, run_domain_sabotage_main  # type: ignore  # noqa: E402
 
 
 MUTANTS: List[FlowMutant] = [
@@ -345,13 +345,12 @@ MUTANTS: List[FlowMutant] = [
 
 
 def main() -> int:
-    return run_sabotage_suite(
-        ring0_path=REPO_ROOT / "src" / "math_ring0.c",
-        cli_path=REPO_ROOT / "src" / "math_cli.c",
-        schema_hdr=REPO_ROOT / "build" / "math_schema_abi.h",
-        mutants=MUTANTS,
+    return run_domain_sabotage_main(
+        "math",
+        MUTANTS,
         repo_root=REPO_ROOT,
         prefix="math_mut_",
+        expected_total=50,
     )
 
 
