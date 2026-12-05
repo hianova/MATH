@@ -279,3 +279,7 @@ distill: $(OLEANS)
 
 clean:
 	rm -rf build
+
+.PHONY: discover
+discover:
+	python3 ../Discover/tools/fleet_discover_pipeline.py --repo MATH
