@@ -45,6 +45,7 @@ OLEANS := \
 	build/lean/Math/SboxComplexity.olean \
 	build/lean/Math/ExtremalWitnesses.olean \
 	build/lean/Math/RadoInfiniteCert.olean \
+	build/lean/Math/FrontierWitnessCert.olean \
 	build/lean/Math/Theory.olean \
 	build/lean/Math.olean
 
@@ -129,7 +130,11 @@ build/lean/Math/RadoInfiniteCert.olean: Math/RadoInfiniteCert.lean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -DwarningAsError=true -R . -o $@ $<
 
-build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/BooleanComplexity.olean build/lean/Math/SboxComplexity.olean build/lean/Math/ExtremalWitnesses.olean build/lean/Math/RadoInfiniteCert.olean
+build/lean/Math/FrontierWitnessCert.olean: Math/FrontierWitnessCert.lean
+	@mkdir -p build/lean/Math
+	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -DwarningAsError=true -R . -o $@ $<
+
+build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/BooleanComplexity.olean build/lean/Math/SboxComplexity.olean build/lean/Math/ExtremalWitnesses.olean build/lean/Math/RadoInfiniteCert.olean build/lean/Math/FrontierWitnessCert.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
@@ -163,7 +168,7 @@ gate0: lean
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) --run Math.lean emit-schema build/math_schema_abi.check.h
 	cmp -s $(SCHEMA_HDR) build/math_schema_abi.check.h
 	@rm -f build/math_schema_abi.check.h
-	@echo "[Gate 0] PASS (0 sorry, 0 axioms, 20 modules leanchecked, schema bit-exact)"
+	@echo "[Gate 0] PASS (0 sorry, 0 axioms, 21 modules leanchecked, schema bit-exact)"
 
 gate1: $(SCHEMA_HDR)
 	@echo "[Gate 1] clang-format & clang-tidy static analysis"
