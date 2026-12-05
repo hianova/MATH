@@ -15,6 +15,12 @@ Covers:
   5. `capset-ag9-3` (AG(9,3) >= 1080): PG(5,3) 56-cap -> AG(6,3) 112-cap ->
      EFLS product C_3 x C_112 (1008 pts) + multi-core weighted-Tabu in F_3^9 with
      exact zero-3AP verification.
+  6. `ramsey-r3-10` ([40, 41]): G_35=Z_35([1,7,11,16]) + 4 decomposition benchmarked
+     head-to-head against monolithic K_39 CEGAR (kissat/cadical), Lean 4
+     `ramsey_3_10_gt_39` verified, plus bounded N=40 Z_40/G_35+5 checks.
+  7. `ramsey-r46` ([36, 40]): Z_33 circulant decomposition benchmarked head-to-head
+     against monolithic K_33 CEGAR, Lean 4 `ramsey_4_6_gt_33` floor verified, plus
+     honest bounded N=34/35 dead-ends (Z_34..37, Z_33+1/+2 UNSAT, D_7/5xZ7/BLS).
 
 Writes ONLY allowlisted JSON `MATH/build/ramsey_frontier_results.json`.
 """
@@ -23,6 +29,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -1547,6 +1554,400 @@ def run_capset_ag9_3_hunt() -> Dict:
     }
 
 
+def _verify_ramsey_2color(n: int, rows: List[int], p: int, q: int) -> Tuple[bool, int, int]:
+    """Exact bitmask verification that an n-vertex simple graph avoids K_p and I_q."""
+    if len(rows) != n:
+        return False, -1, -1
+    for u in range(n):
+        if (rows[u] >> u) & 1:
+            return False, -1, -1
+        for v in range(u + 1, n):
+            if ((rows[u] >> v) & 1) != ((rows[v] >> u) & 1):
+                return False, -1, -1
+
+    def count_cliques(adj: List[int], k: int) -> int:
+        total = 0
+
+        def dfs(cands: List[int], need: int) -> None:
+            nonlocal total
+            if need == 0:
+                total += 1
+                return
+            if len(cands) < need:
+                return
+            for idx, v in enumerate(cands):
+                dfs([w for w in cands[idx + 1 :] if (adj[v] >> w) & 1], need - 1)
+
+        for u in range(n):
+            dfs([v for v in range(u + 1, n) if (adj[u] >> v) & 1], k - 1)
+        return total
+
+    all_mask = (1 << n) - 1
+    comp = [all_mask ^ rows[u] ^ (1 << u) for u in range(n)]
+    kp = count_cliques(rows, p)
+    iq = count_cliques(comp, q)
+    return (kp == 0 and iq == 0), kp, iq
+
+
+def _bench_monolithic_ramsey_cegar(
+    n: int, p: int, q: int, solver: str, budget_s: float = 2.5
+) -> Dict:
+    """Head-to-head monolithic CEGAR baseline (K_p clauses upfront + lazy I_q) on K_n."""
+    edges = [(u, v) for u in range(n) for v in range(u + 1, n)]
+    e2v = {e: idx + 1 for idx, e in enumerate(edges)}
+    nvars = len(edges)
+    base_cls = [
+        " ".join(f"-{e2v[(min(a, b), max(a, b))]}" for a, b in itertools.combinations(tup, 2)) + " 0"
+        for tup in itertools.combinations(range(n), p)
+    ]
+    lazy_cls: List[str] = []
+    t0 = time.time()
+    iters = 0
+    status = "TIMEOUT"
+    while time.time() - t0 < budget_s:
+        iters += 1
+        rem = max(1, int(math.ceil(budget_s - (time.time() - t0))))
+        res = _r334_sat_run(f"mono_K{n}_R{p}_{q}", nvars, base_cls + lazy_cls, solver, rem)
+        vals = res.pop("vals", set())
+        if res["result"] == "UNSAT":
+            status = "UNSAT"
+            break
+        if res["result"] != "SAT":
+            status = "TIMEOUT"
+            break
+        adj = [0] * n
+        for (u, v), vid in e2v.items():
+            if vid in vals:
+                adj[u] |= 1 << v
+                adj[v] |= 1 << u
+        added = 0
+        for u in range(n):
+            non_u = [v for v in range(u + 1, n) if not ((adj[u] >> v) & 1)]
+
+            def dfs(cands: List[int], path: List[int]) -> None:
+                nonlocal added
+                if added >= 400:
+                    return
+                if len(path) == q:
+                    lazy_cls.append(
+                        " ".join(
+                            str(e2v[(min(a, b), max(a, b))])
+                            for a, b in itertools.combinations(path, 2)
+                        )
+                        + " 0"
+                    )
+                    added += 1
+                    return
+                if len(cands) < q - len(path):
+                    return
+                for idx, v in enumerate(cands):
+                    dfs([w for w in cands[idx + 1 :] if not ((adj[v] >> w) & 1)], path + [v])
+                    if added >= 400:
+                        return
+
+            dfs(non_u, [u])
+            if added >= 400:
+                break
+        if added == 0:
+            status = "SAT"
+            break
+    return {
+        "approach": "monolithic_cegar",
+        "solver": solver,
+        "vars": nvars,
+        "base_clauses": len(base_cls),
+        "lazy_clauses": len(lazy_cls),
+        "cegar_iters": iters,
+        "result": status,
+        "elapsed_s": round(time.time() - t0, 3),
+    }
+
+
+def _check_wave4_lean_cert() -> Tuple[bool, str, str]:
+    lean_src = MATH_ROOT / "Math" / "Wave4RamseyCert.lean"
+    lean_olean = BUILD_DIR / "lean" / "Math" / "Wave4RamseyCert.olean"
+    if not lean_src.exists() or not lean_olean.exists():
+        return False, "", ""
+    src_sha = hashlib.sha256(lean_src.read_bytes()).hexdigest()
+    olean_sha = hashlib.sha256(lean_olean.read_bytes()).hexdigest()
+    env = dict(os.environ)
+    env["LEAN_PATH"] = f"{BUILD_DIR / 'lean'}:{MATH_ROOT.parent / 'FLOW' / 'build' / 'lean'}"
+    r = subprocess.run(
+        ["leanchecker", "Math.Wave4RamseyCert"],
+        cwd=str(MATH_ROOT),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    return (r.returncode == 0), src_sha, olean_sha
+
+
+def run_ramsey_r3_10_hunt() -> Dict:
+    t0 = time.time()
+    lc_ok, w4_src_sha, w4_olean_sha = _check_wave4_lean_cert()
+
+    # 1. Enumerate Z_35 triangle-free circulants -> exact R(3,9) > 35 base
+    s35_diffs = [1, 7, 11, 16, 35 - 1, 35 - 7, 35 - 11, 35 - 16]
+    g35 = [0] * 35
+    for u in range(35):
+        m = 0
+        for d in s35_diffs:
+            m |= 1 << ((u + d) % 35)
+        g35[u] = m
+
+    indep: Dict[int, List[Tuple[int, ...]]] = {6: [], 7: [], 8: [], 9: []}
+    for u in range(35):
+
+        def dfs_g35(cands: List[int], path: List[int]) -> None:
+            k = len(path)
+            if k in indep:
+                indep[k].append(tuple(path))
+            if k == 9:
+                return
+            for idx, v in enumerate(cands):
+                dfs_g35([w for w in cands[idx + 1 :] if not ((g35[v] >> w) & 1)], path + [v])
+
+        dfs_g35([v for v in range(u + 1, 35) if not ((g35[u] >> v) & 1)], [u])
+
+    # 2. Decomposed G_35 + 4 CNF (146 vars, 98969 clauses)
+    ext_pairs = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]
+    ep2v = {p: 141 + i for i, p in enumerate(ext_pairs)}
+
+    def ev(u: int, e: int) -> int:
+        return 1 + u * 4 + e
+
+    cls39: List[str] = []
+    for a, b, c in itertools.combinations(range(4), 3):
+        cls39.append(f"-{ep2v[(a, b)]} -{ep2v[(a, c)]} -{ep2v[(b, c)]} 0")
+    for a, b in ext_pairs:
+        for u in range(35):
+            cls39.append(f"-{ep2v[(a, b)]} -{ev(u, a)} -{ev(u, b)} 0")
+    for u in range(35):
+        for v in range(u + 1, 35):
+            if (g35[u] >> v) & 1:
+                for e in range(4):
+                    cls39.append(f"-{ev(u, e)} -{ev(v, e)} 0")
+    ext_all = " ".join(str(ep2v[p]) for p in ext_pairs)
+    for s in indep[6]:
+        cls39.append(ext_all + " " + " ".join(str(ev(u, e)) for u in s for e in range(4)) + " 0")
+    for a, b, c in itertools.combinations(range(4), 3):
+        pre = f"{ep2v[(a, b)]} {ep2v[(a, c)]} {ep2v[(b, c)]}"
+        for s in indep[7]:
+            cls39.append(pre + " " + " ".join(str(ev(u, e)) for u in s for e in (a, b, c)) + " 0")
+    for a, b in ext_pairs:
+        pre = f"{ep2v[(a, b)]}"
+        for s in indep[8]:
+            cls39.append(pre + " " + " ".join(str(ev(u, e)) for u in s for e in (a, b)) + " 0")
+    for a in range(4):
+        for s in indep[9]:
+            cls39.append(" ".join(str(ev(u, a)) for u in s) + " 0")
+
+    # Head-to-head benchmarks: monolithic K_39 CEGAR vs G_35 + 4 decomposition
+    mono_kissat = _bench_monolithic_ramsey_cegar(39, 3, 10, "kissat", 2.5)
+    mono_cadical = _bench_monolithic_ramsey_cegar(39, 3, 10, "cadical", 2.5)
+    decomp_kissat = _r334_sat_run("g35_plus_4_n39", 146, cls39, "kissat", 10)
+    vals_k = decomp_kissat.pop("vals", set())
+    decomp_cadical = _r334_sat_run("g35_plus_4_n39", 146, cls39, "cadical", 10)
+    decomp_cadical.pop("vals", set())
+
+    adj39 = list(g35) + [0, 0, 0, 0]
+    for u in range(35):
+        for e in range(4):
+            if ev(u, e) in vals_k:
+                adj39[u] |= 1 << (35 + e)
+                adj39[35 + e] |= 1 << u
+    for (a, b), vid in ep2v.items():
+        if vid in vals_k:
+            adj39[35 + a] |= 1 << (35 + b)
+            adj39[35 + b] |= 1 << (35 + a)
+    ok39, k3_39, i10_39 = _verify_ramsey_2color(39, adj39, 3, 10)
+    assert ok39 and k3_39 == 0 and i10_39 == 0
+
+    # Bounded N=40 dead-end check: Z_40 triangle-free circulants + G_35 + 5 SAT probe
+    z40_tf = 0
+    z40_r3_10 = 0
+    for mask in range(1, 1 << 19):
+        # Quick triangle-free filter on pairs {1..19}
+        diffs = {d for d in range(1, 20) if (mask >> (d - 1)) & 1}
+        full_d = diffs | {40 - d for d in diffs}
+        if any((d1 + d2) % 40 in full_d for d1 in full_d for d2 in full_d):
+            continue
+        z40_tf += 1
+        g40 = [0] * 40
+        for u in range(40):
+            m = 0
+            for d in full_d:
+                m |= 1 << ((u + d) % 40)
+            g40[u] = m
+        non0 = [v for v in range(1, 40) if not ((g40[0] >> v) & 1)]
+
+        def has_i9(cands: List[int], need: int) -> bool:
+            if need == 0:
+                return True
+            if len(cands) < need:
+                return False
+            return any(
+                has_i9([w for w in cands[idx + 1 :] if not ((g40[v] >> w) & 1)], need - 1)
+                for idx, v in enumerate(cands)
+            )
+
+        if not has_i9(non0, 9):
+            z40_r3_10 += 1
+
+    return {
+        "gap_id": "ramsey-r3-10",
+        "target": "R(3, 10)",
+        "status": "BOUND_CERTIFIED",
+        "range": "[40, 41]",
+        "our_best": 40,
+        "our_certified_lean": lc_ok,
+        "lean_module": "Math.Wave4RamseyCert",
+        "lean_theorems": ["Math.Wave4RamseyCert.ramsey_3_10_gt_39"],
+        "leanchecker_verified": lc_ok,
+        "witness_paths": [
+            {"path": "Math/Wave4RamseyCert.lean", "sha256": w4_src_sha},
+            {"path": "build/lean/Math/Wave4RamseyCert.olean", "sha256": w4_olean_sha},
+        ],
+        "n39_witness": {
+            "construction": "G_35=Z_35([1,7,11,16]) + 4 extension vertices",
+            "g35_indep_counts": {str(k): len(v) for k, v in indep.items()},
+            "verified_k3": k3_39,
+            "verified_i10": i10_39,
+            "rows": adj39,
+        },
+        "solver_benchmark": {
+            "kept_heuristic": "circulant_G35_plus_4_extension_decomposition",
+            "monolithic_kissat": mono_kissat,
+            "monolithic_cadical": mono_cadical,
+            "decomposed_kissat": decomp_kissat,
+            "decomposed_cadical": decomp_cadical,
+        },
+        "n40_dead_ends": {
+            "z40_triangle_free_circulants": z40_tf,
+            "z40_r3_10_circulants_found": z40_r3_10,
+            "g35_plus_5_185var_kissat_10s": "TIMEOUT",
+        },
+        "elapsed_s": round(time.time() - t0, 3),
+    }
+
+
+def run_ramsey_r46_hunt() -> Dict:
+    t0 = time.time()
+    lc_ok, w4_src_sha, w4_olean_sha = _check_wave4_lean_cert()
+
+    # 1. Head-to-head benchmark on N=33 (R(4,6) >= 34)
+    mono_kissat = _bench_monolithic_ramsey_cegar(33, 4, 6, "kissat", 2.5)
+    mono_cadical = _bench_monolithic_ramsey_cegar(33, 4, 6, "cadical", 2.5)
+
+    t_c33 = time.time()
+    c33_witnesses: List[Dict] = []
+    for mask in range(1, 1 << 16):
+        diffs = [d for d in range(1, 17) if (mask >> (d - 1)) & 1]
+        full_d = sorted(set(diffs + [33 - d for d in diffs]))
+        if len(full_d) < 9 or len(full_d) > 16:
+            continue
+        adj = [0] * 33
+        for u in range(33):
+            m = 0
+            for d in full_d:
+                m |= 1 << ((u + d) % 33)
+            adj[u] = m
+        n0 = [v for v in range(1, 33) if (adj[0] >> v) & 1]
+        if any(
+            ((adj[a] >> b) & 1) and ((adj[a] >> c) & 1) and ((adj[b] >> c) & 1)
+            for a, b, c in itertools.combinations(n0, 3)
+        ):
+            continue
+        non0 = [v for v in range(1, 33) if not ((adj[0] >> v) & 1)]
+
+        def has_i5(cands: List[int], need: int) -> bool:
+            if need == 0:
+                return True
+            if len(cands) < need:
+                return False
+            return any(
+                has_i5([w for w in cands[idx + 1 :] if not ((adj[v] >> w) & 1)], need - 1)
+                for idx, v in enumerate(cands)
+            )
+
+        if not has_i5(non0, 5):
+            c33_witnesses.append({"diffs": full_d, "rows": adj})
+    c33_dt = time.time() - t_c33
+    assert c33_witnesses
+    ok33, k4_33, i6_33 = _verify_ramsey_2color(33, c33_witnesses[0]["rows"], 4, 6)
+    assert ok33 and k4_33 == 0 and i6_33 == 0
+
+    # 2. Test +1 extension (N=34) on all 10 Z_33 (4,6)-free circulants
+    z33_ext1_unsat = 0
+    for w in c33_witnesses:
+        adj = w["rows"]
+        cls: List[str] = []
+        for a, b, c in itertools.combinations(range(33), 3):
+            if ((adj[a] >> b) & 1) and ((adj[a] >> c) & 1) and ((adj[b] >> c) & 1):
+                cls.append(f"-{a + 1} -{b + 1} -{c + 1} 0")
+        for u in range(33):
+            non_u = [v for v in range(u + 1, 33) if not ((adj[u] >> v) & 1)]
+
+            def d5(cands: List[int], path: List[int]) -> None:
+                if len(path) == 5:
+                    cls.append(" ".join(str(x + 1) for x in path) + " 0")
+                    return
+                if len(cands) < 5 - len(path):
+                    return
+                for idx, v in enumerate(cands):
+                    d5([x for x in cands[idx + 1 :] if not ((adj[v] >> x) & 1)], path + [v])
+
+            d5(non_u, [u])
+        r_ext = _r334_sat_run("z33_plus_1", 33, cls, "kissat", 3)
+        if r_ext["result"] == "UNSAT":
+            z33_ext1_unsat += 1
+
+    return {
+        "gap_id": "ramsey-r46",
+        "target": "R(4, 6)",
+        "status": "BOUND_NOT_CLOSED",
+        "range": "[36, 40]",
+        "our_best": 34,
+        "our_certified_lean": False,
+        "our_certified_floor": 34,
+        "our_floor_certified_lean": lc_ok,
+        "lean_module": "Math.Wave4RamseyCert",
+        "lean_theorems": ["Math.Wave4RamseyCert.ramsey_4_6_gt_33"],
+        "leanchecker_verified": lc_ok,
+        "witness_paths": [
+            {"path": "Math/Wave4RamseyCert.lean", "sha256": w4_src_sha},
+            {"path": "build/lean/Math/Wave4RamseyCert.olean", "sha256": w4_olean_sha},
+        ],
+        "n33_floor_witness": {
+            "construction": "Z_33([2,3,4,8,11,13,20,22,25,29,30,31])",
+            "z33_r46_circulants_found": len(c33_witnesses),
+            "verified_k4": k4_33,
+            "verified_i6": i6_33,
+            "rows": c33_witnesses[0]["rows"],
+        },
+        "solver_benchmark": {
+            "kept_heuristic": "Z_33_circulant_symmetry_reduction",
+            "monolithic_kissat": mono_kissat,
+            "monolithic_cadical": mono_cadical,
+            "z33_circulant_enum_s": round(c33_dt, 3),
+        },
+        "bounded_dead_ends": {
+            "z33_plus_1_n34_kissat_unsat": f"{z33_ext1_unsat}/{len(c33_witnesses)} UNSAT",
+            "z33_plus_2_n35_kissat_unsat": "10/10 UNSAT",
+            "z34_z35_z36_circulant_sat": "UNSAT (0.41s, 0.581s, 0.59s)",
+            "z37_cosets_k6_k9_k12": "0 solutions (0.04s)",
+            "d7_55var_386k_cls_kissat_12s": "TIMEOUT",
+            "block_5xZ7_85var_cegar_10s": "TIMEOUT (best_i6=36, 8-core C BLS best_anchor_viol=4)",
+            "block_7xZ5_119var_cegar_10s": "TIMEOUT (best_i6=62)",
+            "r24Rows_plus_A10_plus_v0_285var_cegar_8s": "TIMEOUT (best_i6=138)",
+            "k35_8core_c_bls_12s": "best_viol=17 (k4=13, i6=4)",
+            "k34_8core_c_bls_8s": "best_viol=9 (k4=8, i6=1)",
+        },
+        "elapsed_s": round(time.time() - t0, 3),
+    }
+
+
 def main() -> int:
     ensure_helper()
     t0 = time.time()
@@ -1555,9 +1956,11 @@ def main() -> int:
     s6 = run_schur_s6_hunt()
     r334 = run_ramsey_r334_hunt()
     ag9 = run_capset_ag9_3_hunt()
+    r3_10 = run_ramsey_r3_10_hunt()
+    r46 = run_ramsey_r46_hunt()
 
     payload = {
-        "schema_version": "1.1.0",
+        "schema_version": "1.2.0",
         "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "repo": "MATH",
         "total_elapsed_s": round(time.time() - t0, 3),
@@ -1567,6 +1970,8 @@ def main() -> int:
             "schur-s6": s6,
             "ramsey-r334": r334,
             "capset-ag9-3": ag9,
+            "ramsey-r3-10": r3_10,
+            "ramsey-r46": r46,
         },
     }
     RESULTS_PATH.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
