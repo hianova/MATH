@@ -1,0 +1,483 @@
+#import <Foundation/Foundation.h>
+#import <Metal/Metal.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr uint32_t kWsStride = 128;
+constexpr uint32_t kGraphRowStride = 64;
+
+uint32_t cpu_weak_schur_conflicts(const uint8_t *c, uint32_t n) {
+    uint32_t conflicts = 0;
+    for (uint32_t a = 1; a <= n; ++a) {
+        const uint8_t ca = c[a];
+        const uint32_t bmax = n - a;
+        for (uint32_t b = a + 1; b <= bmax; ++b) {
+            if (c[b] == ca && c[a + b] == ca) {
+                ++conflicts;
+            }
+        }
+    }
+    return conflicts;
+}
+
+uint64_t cpu_tail_mask_gt(uint32_t idx, uint64_t valid_mask) {
+    if (idx >= 63u) {
+        return 0ULL;
+    }
+    return valid_mask & ((~0ULL) << (idx + 1u));
+}
+
+uint32_t cpu_ramsey_cliques(const uint64_t *rows, uint32_t n, uint32_t clique_k) {
+    const uint64_t valid_mask = (n >= 64u) ? (~0ULL) : ((1ULL << n) - 1ULL);
+    uint32_t total = 0;
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint64_t tail_i = cpu_tail_mask_gt(i, valid_mask);
+        const uint64_t red_i = rows[i] & tail_i;
+        const uint64_t blue_i = ((~rows[i]) & tail_i) & ~(1ULL << i);
+
+        for (uint32_t j = i + 1; j < n; ++j) {
+            if ((red_i >> j) & 1ULL) {
+                const uint64_t common = (red_i & rows[j]) & cpu_tail_mask_gt(j, valid_mask);
+                if (clique_k == 3u) {
+                    total += static_cast<uint32_t>(__builtin_popcountll(common));
+                } else {
+                    for (uint32_t k = j + 1; k < n; ++k) {
+                        if ((common >> k) & 1ULL) {
+                            const uint64_t last = common & rows[k] & cpu_tail_mask_gt(k, valid_mask);
+                            total += static_cast<uint32_t>(__builtin_popcountll(last));
+                        }
+                    }
+                }
+            }
+            if ((blue_i >> j) & 1ULL) {
+                const uint64_t nbr_b_j = (~rows[j]) & valid_mask & ~(1ULL << j);
+                const uint64_t common = (blue_i & nbr_b_j) & cpu_tail_mask_gt(j, valid_mask);
+                if (clique_k == 3u) {
+                    total += static_cast<uint32_t>(__builtin_popcountll(common));
+                } else {
+                    for (uint32_t k = j + 1; k < n; ++k) {
+                        if ((common >> k) & 1ULL) {
+                            const uint64_t nbr_b_k = (~rows[k]) & valid_mask & ~(1ULL << k);
+                            const uint64_t last = common & nbr_b_k & cpu_tail_mask_gt(k, valid_mask);
+                            total += static_cast<uint32_t>(__builtin_popcountll(last));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return total;
+}
+
+uint64_t splitmix64(uint64_t &state) {
+    state += 0x9E3779B97F4A7C15ULL;
+    uint64_t z = state;
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+
+struct MetalCtx {
+    id<MTLDevice> device = nil;
+    id<MTLCommandQueue> queue = nil;
+    id<MTLComputePipelineState> ws_pso = nil;
+    id<MTLComputePipelineState> ramsey_pso = nil;
+    std::string device_name;
+};
+
+bool load_shader_source(const char *argv0, NSString * __autoreleasing *out_src) {
+    std::vector<std::string> candidates = {
+        "shaders/combinatorial_search.metal",
+        "/path/to/user/Documents/nature/MATH/shaders/combinatorial_search.metal",
+    };
+    if (argv0 != nullptr) {
+        std::string p(argv0);
+        auto pos = p.rfind('/');
+        if (pos != std::string::npos) {
+            std::string dir = p.substr(0, pos);
+            candidates.insert(candidates.begin(), dir + "/../shaders/combinatorial_search.metal");
+        }
+    }
+    NSFileManager *fm = [NSFileManager defaultManager];
+    for (const auto &cand : candidates) {
+        NSString *nsPath = [NSString stringWithUTF8String:cand.c_str()];
+        if (nsPath != nil && [fm isReadableFileAtPath:nsPath]) {
+            NSError *err = nil;
+            NSString *src = [NSString stringWithContentsOfFile:nsPath
+                                                      encoding:NSUTF8StringEncoding
+                                                         error:&err];
+            if (src != nil) {
+                *out_src = src;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool init_metal(const char *argv0, MetalCtx &ctx) {
+    ctx.device = MTLCreateSystemDefaultDevice();
+    if (ctx.device == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] MTLCreateSystemDefaultDevice() returned nil\n");
+        return false;
+    }
+    ctx.device_name = std::string([[ctx.device name] UTF8String]);
+    ctx.queue = [ctx.device newCommandQueue];
+    if (ctx.queue == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Failed to create MTLCommandQueue\n");
+        return false;
+    }
+
+    NSString *src = nil;
+    if (!load_shader_source(argv0, &src)) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Could not read shaders/combinatorial_search.metal\n");
+        return false;
+    }
+
+    NSError *err = nil;
+    MTLCompileOptions *opts = [[MTLCompileOptions alloc] init];
+    id<MTLLibrary> lib = [ctx.device newLibraryWithSource:src options:opts error:&err];
+    if (lib == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Shader compile failed: %s\n",
+                     err ? [[err localizedDescription] UTF8String] : "unknown");
+        return false;
+    }
+
+    id<MTLFunction> ws_fn = [lib newFunctionWithName:@"weak_schur_eval_batch"];
+    id<MTLFunction> ram_fn = [lib newFunctionWithName:@"ramsey_graph_eval_batch"];
+    if (ws_fn == nil || ram_fn == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Missing Metal kernel entrypoint(s)\n");
+        return false;
+    }
+
+    ctx.ws_pso = [ctx.device newComputePipelineStateWithFunction:ws_fn error:&err];
+    if (ctx.ws_pso == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] ws_pso creation failed: %s\n",
+                     err ? [[err localizedDescription] UTF8String] : "unknown");
+        return false;
+    }
+    ctx.ramsey_pso = [ctx.device newComputePipelineStateWithFunction:ram_fn error:&err];
+    if (ctx.ramsey_pso == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] ramsey_pso creation failed: %s\n",
+                     err ? [[err localizedDescription] UTF8String] : "unknown");
+        return false;
+    }
+    return true;
+}
+
+bool dispatch_ws(MetalCtx &ctx, id<MTLBuffer> in_buf, id<MTLBuffer> out_buf,
+                 uint32_t n, uint32_t batch_count) {
+    id<MTLCommandBuffer> cmd = [ctx.queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    uint32_t stride = kWsStride;
+    [enc setComputePipelineState:ctx.ws_pso];
+    [enc setBuffer:in_buf offset:0 atIndex:0];
+    [enc setBuffer:out_buf offset:0 atIndex:1];
+    [enc setBytes:&n length:sizeof(n) atIndex:2];
+    [enc setBytes:&stride length:sizeof(stride) atIndex:3];
+    [enc setBytes:&batch_count length:sizeof(batch_count) atIndex:4];
+
+    const NSUInteger max_t = [ctx.ws_pso maxTotalThreadsPerThreadgroup];
+    const NSUInteger tg_w = (max_t >= 256) ? 256 : max_t;
+    const MTLSize tg = MTLSizeMake(tg_w, 1, 1);
+    [enc dispatchThreads:MTLSizeMake(batch_count, 1, 1) threadsPerThreadgroup:tg];
+    [enc endEncoding];
+    [cmd commit];
+    [cmd waitUntilCompleted];
+    return [cmd status] == MTLCommandBufferStatusCompleted;
+}
+
+bool dispatch_ramsey(MetalCtx &ctx, id<MTLBuffer> in_buf, id<MTLBuffer> out_buf,
+                     uint32_t n, uint32_t clique_k, uint32_t batch_count) {
+    id<MTLCommandBuffer> cmd = [ctx.queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    uint32_t stride = kGraphRowStride;
+    [enc setComputePipelineState:ctx.ramsey_pso];
+    [enc setBuffer:in_buf offset:0 atIndex:0];
+    [enc setBuffer:out_buf offset:0 atIndex:1];
+    [enc setBytes:&n length:sizeof(n) atIndex:2];
+    [enc setBytes:&stride length:sizeof(stride) atIndex:3];
+    [enc setBytes:&clique_k length:sizeof(clique_k) atIndex:4];
+    [enc setBytes:&batch_count length:sizeof(batch_count) atIndex:5];
+
+    const NSUInteger max_t = [ctx.ramsey_pso maxTotalThreadsPerThreadgroup];
+    const NSUInteger tg_w = (max_t >= 128) ? 128 : max_t;
+    const MTLSize tg = MTLSizeMake(tg_w, 1, 1);
+    [enc dispatchThreads:MTLSizeMake(batch_count, 1, 1) threadsPerThreadgroup:tg];
+    [enc endEncoding];
+    [cmd commit];
+    [cmd waitUntilCompleted];
+    return [cmd status] == MTLCommandBufferStatusCompleted;
+}
+
+int run_selftest(MetalCtx &ctx) {
+    // 1. Weak Schur parity: known WS(3) on {1..23} witness has 0 conflicts; N=24 forced >=1; +256 random WS(4) @ N=67
+    static const uint8_t kWs3N23[24] = {
+        0,
+        0, 0, 1, 0, 1, 1, 1, 0, 2, 2, 0, 2,
+        2, 2, 2, 0, 2, 2, 1, 2, 1, 0, 1
+    };
+    const uint32_t ws_batch = 258;
+    id<MTLBuffer> ws_in = [ctx.device newBufferWithLength:(NSUInteger)ws_batch * kWsStride
+                                                  options:MTLResourceStorageModeShared];
+    id<MTLBuffer> ws_out = [ctx.device newBufferWithLength:(NSUInteger)ws_batch * sizeof(uint32_t)
+                                                   options:MTLResourceStorageModeShared];
+    if (ws_in == nil || ws_out == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Shared buffer alloc failed\n");
+        return 1;
+    }
+    auto *ws_ptr = static_cast<uint8_t *>([ws_in contents]);
+    std::memset(ws_ptr, 0, (size_t)ws_batch * kWsStride);
+
+    // Candidate 0: N=23 exact WS(3) witness
+    for (uint32_t x = 1; x <= 23; ++x) {
+        ws_ptr[x] = kWs3N23[x];
+    }
+    if (!dispatch_ws(ctx, ws_in, ws_out, 23, 1)) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] WS(3) N=23 dispatch failed\n");
+        return 1;
+    }
+    auto *ws_res = static_cast<const uint32_t *>([ws_out contents]);
+    const uint32_t cpu_n23 = cpu_weak_schur_conflicts(ws_ptr, 23);
+    if (cpu_n23 != 0 || ws_res[0] != cpu_n23) {
+        std::fprintf(stderr, "[MATH-METAL FAIL] WS(3) N=23 cpu=%u gpu=%u\n", cpu_n23, ws_res[0]);
+        return 1;
+    }
+
+    // Random parity batch at N=67 (4 colors)
+    uint64_t rng = 0x5EED20261206ULL;
+    for (uint32_t b = 0; b < ws_batch; ++b) {
+        uint8_t *row = ws_ptr + (size_t)b * kWsStride;
+        for (uint32_t x = 1; x <= 67; ++x) {
+            row[x] = static_cast<uint8_t>(splitmix64(rng) & 3ULL);
+        }
+    }
+    if (!dispatch_ws(ctx, ws_in, ws_out, 67, ws_batch)) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] WS(4) N=67 parity dispatch failed\n");
+        return 1;
+    }
+    for (uint32_t b = 0; b < ws_batch; ++b) {
+        const uint32_t cpu = cpu_weak_schur_conflicts(ws_ptr + (size_t)b * kWsStride, 67);
+        if (ws_res[b] != cpu) {
+            std::fprintf(stderr, "[MATH-METAL FAIL] WS(4) parity mismatch idx=%u cpu=%u gpu=%u\n",
+                         b, cpu, ws_res[b]);
+            return 1;
+        }
+    }
+
+    // 2. Ramsey parity: C_5 on N=5 has 0 monochromatic K_3; K_6 random & 128 graphs at N=16 (K_3 and K_4)
+    const uint32_t g_batch = 128;
+    id<MTLBuffer> g_in = [ctx.device newBufferWithLength:(NSUInteger)g_batch * kGraphRowStride * sizeof(uint64_t)
+                                                 options:MTLResourceStorageModeShared];
+    id<MTLBuffer> g_out = [ctx.device newBufferWithLength:(NSUInteger)g_batch * sizeof(uint32_t)
+                                                  options:MTLResourceStorageModeShared];
+    if (g_in == nil || g_out == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Ramsey buffer alloc failed\n");
+        return 1;
+    }
+    auto *g_ptr = static_cast<uint64_t *>([g_in contents]);
+    std::memset(g_ptr, 0, (size_t)g_batch * kGraphRowStride * sizeof(uint64_t));
+
+    // Candidate 0: C_5 (0 monochromatic K_3)
+    for (uint32_t i = 0; i < 5; ++i) {
+        uint32_t nxt = (i + 1) % 5;
+        uint32_t prv = (i + 4) % 5;
+        g_ptr[i] = (1ULL << nxt) | (1ULL << prv);
+    }
+    if (!dispatch_ramsey(ctx, g_in, g_out, 5, 3, 1)) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Ramsey C_5 dispatch failed\n");
+        return 1;
+    }
+    auto *g_res = static_cast<const uint32_t *>([g_out contents]);
+    const uint32_t cpu_c5 = cpu_ramsey_cliques(g_ptr, 5, 3);
+    if (cpu_c5 != 0 || g_res[0] != 0) {
+        std::fprintf(stderr, "[MATH-METAL FAIL] Ramsey C_5 cpu=%u gpu=%u\n", cpu_c5, g_res[0]);
+        return 1;
+    }
+
+    // Candidate 0 at N=6 (R(3,3)=6 => must have >=2 monochromatic K_3)
+    for (uint32_t i = 0; i < 6; ++i) {
+        g_ptr[i] = 0;
+    }
+    for (uint32_t i = 0; i < 6; ++i) {
+        for (uint32_t j = i + 1; j < 6; ++j) {
+            if (((i + j) % 2) == 1) {
+                g_ptr[i] |= (1ULL << j);
+                g_ptr[j] |= (1ULL << i);
+            }
+        }
+    }
+    if (!dispatch_ramsey(ctx, g_in, g_out, 6, 3, 1)) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Ramsey N=6 dispatch failed\n");
+        return 1;
+    }
+    const uint32_t cpu_k6 = cpu_ramsey_cliques(g_ptr, 6, 3);
+    if (cpu_k6 < 2 || g_res[0] != cpu_k6) {
+        std::fprintf(stderr, "[MATH-METAL FAIL] Ramsey N=6 cpu=%u gpu=%u\n", cpu_k6, g_res[0]);
+        return 1;
+    }
+
+    // 128 random symmetric graphs at N=16 tested for both K_3 and K_4 parity
+    for (uint32_t b = 0; b < g_batch; ++b) {
+        uint64_t *rows = g_ptr + (size_t)b * kGraphRowStride;
+        std::memset(rows, 0, kGraphRowStride * sizeof(uint64_t));
+        for (uint32_t i = 0; i < 16; ++i) {
+            for (uint32_t j = i + 1; j < 16; ++j) {
+                if ((splitmix64(rng) & 1ULL) != 0ULL) {
+                    rows[i] |= (1ULL << j);
+                    rows[j] |= (1ULL << i);
+                }
+            }
+        }
+    }
+    for (uint32_t k : {3u, 4u}) {
+        if (!dispatch_ramsey(ctx, g_in, g_out, 16, k, g_batch)) {
+            std::fprintf(stderr, "[MATH-METAL ERROR] Ramsey K_%u N=16 dispatch failed\n", k);
+            return 1;
+        }
+        for (uint32_t b = 0; b < g_batch; ++b) {
+            const uint32_t cpu = cpu_ramsey_cliques(g_ptr + (size_t)b * kGraphRowStride, 16, k);
+            if (g_res[b] != cpu) {
+                std::fprintf(stderr, "[MATH-METAL FAIL] Ramsey K_%u mismatch idx=%u cpu=%u gpu=%u\n",
+                             k, b, cpu, g_res[b]);
+                return 1;
+            }
+        }
+    }
+
+    std::printf("MATH_METAL_SELFTEST_PASS device=\"%s\" ws_checked=%u ramsey_checked=%u\n",
+                ctx.device_name.c_str(), ws_batch + 1u, g_batch * 2u + 2u);
+    return 0;
+}
+
+int run_bench_ws4(MetalCtx &ctx, uint32_t n, uint32_t batch, uint32_t iters) {
+    if (n < 1 || n >= kWsStride || batch == 0 || iters == 0) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Invalid parameters n=%u batch=%u iters=%u\n",
+                     n, batch, iters);
+        return 2;
+    }
+    id<MTLBuffer> in_buf = [ctx.device newBufferWithLength:(NSUInteger)batch * kWsStride
+                                                  options:MTLResourceStorageModeShared];
+    id<MTLBuffer> out_buf = [ctx.device newBufferWithLength:(NSUInteger)batch * sizeof(uint32_t)
+                                                   options:MTLResourceStorageModeShared];
+    if (in_buf == nil || out_buf == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Buffer alloc failed\n");
+        return 1;
+    }
+    auto *cand = static_cast<uint8_t *>([in_buf contents]);
+    auto *res = static_cast<const uint32_t *>([out_buf contents]);
+    std::memset(cand, 0, (size_t)batch * kWsStride);
+
+    uint64_t rng = 0xCAFEB0BA2026ULL;
+    for (uint32_t b = 0; b < batch; ++b) {
+        uint8_t *row = cand + (size_t)b * kWsStride;
+        for (uint32_t x = 1; x <= n; ++x) {
+            row[x] = static_cast<uint8_t>(splitmix64(rng) & 3ULL);
+        }
+    }
+
+    const uint32_t elite_cap = (batch < 64u) ? batch : 64u;
+    std::vector<uint8_t> elites((size_t)elite_cap * kWsStride, 0);
+    std::vector<uint32_t> elite_scores(elite_cap, std::numeric_limits<uint32_t>::max());
+    uint32_t global_best = std::numeric_limits<uint32_t>::max();
+
+    const auto t0 = std::chrono::steady_clock::now();
+    for (uint32_t it = 0; it < iters; ++it) {
+        if (!dispatch_ws(ctx, in_buf, out_buf, n, batch)) {
+            std::fprintf(stderr, "[MATH-METAL ERROR] GPU dispatch failed at iter %u\n", it);
+            return 1;
+        }
+        // Keep top elite_cap candidates found so far and mutate across the batch
+        std::vector<uint32_t> idx(batch);
+        for (uint32_t i = 0; i < batch; ++i) {
+            idx[i] = i;
+        }
+        std::partial_sort(idx.begin(), idx.begin() + elite_cap, idx.end(),
+                          [res](uint32_t a, uint32_t b) { return res[a] < res[b]; });
+        if (res[idx[0]] < global_best) {
+            global_best = res[idx[0]];
+        }
+        for (uint32_t e = 0; e < elite_cap; ++e) {
+            elite_scores[e] = res[idx[e]];
+            std::memcpy(&elites[(size_t)e * kWsStride],
+                        cand + (size_t)idx[e] * kWsStride, kWsStride);
+        }
+        for (uint32_t b = 0; b < batch; ++b) {
+            const uint32_t parent = b % elite_cap;
+            uint8_t *dst = cand + (size_t)b * kWsStride;
+            std::memcpy(dst, &elites[(size_t)parent * kWsStride], kWsStride);
+            if (b >= elite_cap) {
+                const uint32_t flips = 1u + static_cast<uint32_t>(splitmix64(rng) % 3u);
+                for (uint32_t f = 0; f < flips; ++f) {
+                    const uint32_t pos = 1u + static_cast<uint32_t>(splitmix64(rng) % n);
+                    dst[pos] = static_cast<uint8_t>((dst[pos] + 1u + (splitmix64(rng) % 3u)) & 3u);
+                }
+            }
+        }
+    }
+    const auto t1 = std::chrono::steady_clock::now();
+    const double elapsed = std::chrono::duration<double>(t1 - t0).count();
+    const double total_evals = static_cast<double>(batch) * static_cast<double>(iters);
+    const double eps = (elapsed > 0.0) ? (total_evals / elapsed) : 0.0;
+
+    std::printf(
+        "MATH_METAL_WS4_BENCH device=\"%s\" n=%u batch=%u iters=%u total_evals=%.0f elapsed_s=%.4f evals_per_sec=%.1f best_conflicts=%u\n",
+        ctx.device_name.c_str(), n, batch, iters, total_evals, elapsed, eps, global_best);
+    return 0;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    @autoreleasepool {
+        bool do_selftest = false;
+        bool do_bench_ws4 = false;
+        uint32_t n = 67;
+        uint32_t batch = 4096;
+        uint32_t iters = 32;
+
+        for (int i = 1; i < argc; ++i) {
+            if (std::strcmp(argv[i], "--selftest") == 0) {
+                do_selftest = true;
+            } else if (std::strcmp(argv[i], "--bench-ws4") == 0) {
+                do_bench_ws4 = true;
+            } else if (std::strcmp(argv[i], "--n") == 0 && i + 1 < argc) {
+                n = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+            } else if (std::strcmp(argv[i], "--batch") == 0 && i + 1 < argc) {
+                batch = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+            } else if (std::strcmp(argv[i], "--iters") == 0 && i + 1 < argc) {
+                iters = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+            } else {
+                std::fprintf(stderr, "Usage: %s [--selftest | --bench-ws4 [--n 67] [--batch 4096] [--iters 32]]\n",
+                             argv[0]);
+                return 2;
+            }
+        }
+
+        if (!do_selftest && !do_bench_ws4) {
+            do_selftest = true;
+        }
+
+        MetalCtx ctx;
+        if (!init_metal(argv[0], ctx)) {
+            return 1;
+        }
+        if (do_selftest && run_selftest(ctx) != 0) {
+            return 1;
+        }
+        if (do_bench_ws4 && run_bench_ws4(ctx, n, batch, iters) != 0) {
+            return 1;
+        }
+        return 0;
+    }
+}

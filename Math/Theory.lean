@@ -8,6 +8,7 @@
   `Math.SboxComplexity` + `Math.ExtremalWitnesses`).
   Zero IO, zero `sorryAx`, zero `Lean.ofReduceBool`.
 -/
+import Math.Ring0Core
 import Math.Algebra
 import Math.Lattice
 import Math.Homology

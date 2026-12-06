@@ -27,6 +27,7 @@ RING0_OBJ := build/math_ring0.o
 MATH_BIN := build/math
 
 OLEANS := \
+	build/lean/Math/Ring0Core.olean \
 	build/lean/Math/Algebra.olean \
 	build/lean/Math/Lattice.olean \
 	build/lean/Math/Homology.olean \
@@ -53,11 +54,15 @@ OLEANS := \
 C_SOURCES := src/math_ring0.c src/math_cli.c
 C_HEADERS := include/math_core.h include/math_wire.h src/math_cert.h
 
-.PHONY: all lean fmt verify-all test gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7 distill clean
+.PHONY: all lean fmt metal-search verify-all test gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7 distill clean
 
 all: lean $(RING0_OBJ) $(MATH_BIN)
 
 lean: $(OLEANS) $(SCHEMA_HDR)
+
+build/lean/Math/Ring0Core.olean: Math/Ring0Core.lean
+	@mkdir -p build/lean/Math
+	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -DwarningAsError=true -R . -o $@ $<
 
 build/lean/Math/Algebra.olean: Math/Algebra.lean
 	@mkdir -p build/lean/Math
@@ -139,7 +144,7 @@ build/lean/Math/Wave4RamseyCert.olean: Math/Wave4RamseyCert.lean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -DwarningAsError=true -R . -o $@ $<
 
-build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/BooleanComplexity.olean build/lean/Math/SboxComplexity.olean build/lean/Math/ExtremalWitnesses.olean build/lean/Math/RadoInfiniteCert.olean build/lean/Math/FrontierWitnessCert.olean build/lean/Math/Wave4RamseyCert.olean
+build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/Ring0Core.olean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/BooleanComplexity.olean build/lean/Math/SboxComplexity.olean build/lean/Math/ExtremalWitnesses.olean build/lean/Math/RadoInfiniteCert.olean build/lean/Math/FrontierWitnessCert.olean build/lean/Math/Wave4RamseyCert.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
@@ -159,6 +164,18 @@ $(MATH_BIN): src/math_cli.c src/math_cert.h $(RING0_OBJ)
 	@mkdir -p build
 	$(CC) $(C17_HOST_FLAGS) src/math_cli.c $(RING0_OBJ) -o $@
 
+ifeq ($(UNAME_S),Darwin)
+METAL_SEARCH_BIN := build/math_metal_search
+$(METAL_SEARCH_BIN): src/math_metal_search.mm shaders/combinatorial_search.metal
+	@mkdir -p build
+	clang++ -std=c++17 -ObjC++ -O3 -Wall -Wextra -Werror -fobjc-arc -framework Metal -framework Foundation src/math_metal_search.mm -o $@
+
+metal-search: $(METAL_SEARCH_BIN)
+else
+metal-search:
+	@echo "[MATH-METAL] Skipping Metal search build on non-Darwin $(UNAME_S)"
+endif
+
 fmt:
 	$(CLANG_FORMAT) -i $(C_HEADERS) $(C_SOURCES)
 
@@ -173,7 +190,7 @@ gate0: lean
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) --run Math.lean emit-schema build/math_schema_abi.check.h
 	cmp -s $(SCHEMA_HDR) build/math_schema_abi.check.h
 	@rm -f build/math_schema_abi.check.h
-	@echo "[Gate 0] PASS (0 sorry, 0 axioms, 21 modules leanchecked, schema bit-exact)"
+	@echo "[Gate 0] PASS (0 sorry, 0 axioms, 22 modules leanchecked, schema bit-exact)"
 
 gate1: $(SCHEMA_HDR)
 	@echo "[Gate 1] clang-format & clang-tidy static analysis"
