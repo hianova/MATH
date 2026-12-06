@@ -48,6 +48,7 @@ OLEANS := \
 	build/lean/Math/RadoInfiniteCert.olean \
 	build/lean/Math/FrontierWitnessCert.olean \
 	build/lean/Math/Wave4RamseyCert.olean \
+	build/lean/Math/RamseyR3333Cert.olean \
 	build/lean/Math/Theory.olean \
 	build/lean/Math.olean
 
@@ -144,7 +145,11 @@ build/lean/Math/Wave4RamseyCert.olean: Math/Wave4RamseyCert.lean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -DwarningAsError=true -R . -o $@ $<
 
-build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/Ring0Core.olean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/BooleanComplexity.olean build/lean/Math/SboxComplexity.olean build/lean/Math/ExtremalWitnesses.olean build/lean/Math/RadoInfiniteCert.olean build/lean/Math/FrontierWitnessCert.olean build/lean/Math/Wave4RamseyCert.olean
+build/lean/Math/RamseyR3333Cert.olean: Math/RamseyR3333Cert.lean build/lean/Math/Wave4RamseyCert.olean
+	@mkdir -p build/lean/Math
+	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -DwarningAsError=true -R . -o $@ $<
+
+build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/Ring0Core.olean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/BooleanComplexity.olean build/lean/Math/SboxComplexity.olean build/lean/Math/ExtremalWitnesses.olean build/lean/Math/RadoInfiniteCert.olean build/lean/Math/FrontierWitnessCert.olean build/lean/Math/Wave4RamseyCert.olean build/lean/Math/RamseyR3333Cert.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
