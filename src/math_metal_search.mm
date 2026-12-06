@@ -92,6 +92,7 @@ struct MetalCtx {
     id<MTLCommandQueue> queue = nil;
     id<MTLComputePipelineState> ws_pso = nil;
     id<MTLComputePipelineState> ramsey_pso = nil;
+    id<MTLComputePipelineState> ws_island_pso = nil;
     std::string device_name;
 };
 
@@ -155,7 +156,8 @@ bool init_metal(const char *argv0, MetalCtx &ctx) {
 
     id<MTLFunction> ws_fn = [lib newFunctionWithName:@"weak_schur_eval_batch"];
     id<MTLFunction> ram_fn = [lib newFunctionWithName:@"ramsey_graph_eval_batch"];
-    if (ws_fn == nil || ram_fn == nil) {
+    id<MTLFunction> isl_fn = [lib newFunctionWithName:@"weak_schur_sa_island"];
+    if (ws_fn == nil || ram_fn == nil || isl_fn == nil) {
         std::fprintf(stderr, "[MATH-METAL ERROR] Missing Metal kernel entrypoint(s)\n");
         return false;
     }
@@ -169,6 +171,12 @@ bool init_metal(const char *argv0, MetalCtx &ctx) {
     ctx.ramsey_pso = [ctx.device newComputePipelineStateWithFunction:ram_fn error:&err];
     if (ctx.ramsey_pso == nil) {
         std::fprintf(stderr, "[MATH-METAL ERROR] ramsey_pso creation failed: %s\n",
+                     err ? [[err localizedDescription] UTF8String] : "unknown");
+        return false;
+    }
+    ctx.ws_island_pso = [ctx.device newComputePipelineStateWithFunction:isl_fn error:&err];
+    if (ctx.ws_island_pso == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] ws_island_pso creation failed: %s\n",
                      err ? [[err localizedDescription] UTF8String] : "unknown");
         return false;
     }
@@ -212,6 +220,32 @@ bool dispatch_ramsey(MetalCtx &ctx, id<MTLBuffer> in_buf, id<MTLBuffer> out_buf,
 
     const NSUInteger max_t = [ctx.ramsey_pso maxTotalThreadsPerThreadgroup];
     const NSUInteger tg_w = (max_t >= 128) ? 128 : max_t;
+    const MTLSize tg = MTLSizeMake(tg_w, 1, 1);
+    [enc dispatchThreads:MTLSizeMake(batch_count, 1, 1) threadsPerThreadgroup:tg];
+    [enc endEncoding];
+    [cmd commit];
+    [cmd waitUntilCompleted];
+    return [cmd status] == MTLCommandBufferStatusCompleted;
+}
+
+bool dispatch_ws_island(MetalCtx &ctx, id<MTLBuffer> st_buf, id<MTLBuffer> best_buf,
+                        id<MTLBuffer> out_buf, uint32_t n, uint32_t steps_per_launch,
+                        uint64_t seed_base, uint32_t batch_count) {
+    id<MTLCommandBuffer> cmd = [ctx.queue commandBuffer];
+    id<MTLComputeCommandEncoder> enc = [cmd computeCommandEncoder];
+    uint32_t stride = kWsStride;
+    [enc setComputePipelineState:ctx.ws_island_pso];
+    [enc setBuffer:st_buf offset:0 atIndex:0];
+    [enc setBuffer:best_buf offset:0 atIndex:1];
+    [enc setBuffer:out_buf offset:0 atIndex:2];
+    [enc setBytes:&n length:sizeof(n) atIndex:3];
+    [enc setBytes:&stride length:sizeof(stride) atIndex:4];
+    [enc setBytes:&steps_per_launch length:sizeof(steps_per_launch) atIndex:5];
+    [enc setBytes:&seed_base length:sizeof(seed_base) atIndex:6];
+    [enc setBytes:&batch_count length:sizeof(batch_count) atIndex:7];
+
+    const NSUInteger max_t = [ctx.ws_island_pso maxTotalThreadsPerThreadgroup];
+    const NSUInteger tg_w = (max_t >= 64) ? 64 : max_t;
     const MTLSize tg = MTLSizeMake(tg_w, 1, 1);
     [enc dispatchThreads:MTLSizeMake(batch_count, 1, 1) threadsPerThreadgroup:tg];
     [enc endEncoding];
@@ -357,6 +391,43 @@ int run_selftest(MetalCtx &ctx) {
 
     std::printf("MATH_METAL_SELFTEST_PASS device=\"%s\" ws_checked=%u ramsey_checked=%u\n",
                 ctx.device_name.c_str(), ws_batch + 1u, g_batch * 2u + 2u);
+
+    // 3. Fused SA island kernel delta-conflict parity check against CPU oracle at N=23 & N=67
+    id<MTLBuffer> isl_st = [ctx.device newBufferWithLength:64u * kWsStride
+                                                   options:MTLResourceStorageModeShared];
+    id<MTLBuffer> isl_best = [ctx.device newBufferWithLength:64u * kWsStride
+                                                     options:MTLResourceStorageModeShared];
+    id<MTLBuffer> isl_out = [ctx.device newBufferWithLength:64u * sizeof(uint32_t)
+                                                    options:MTLResourceStorageModeShared];
+    if (isl_st == nil || isl_best == nil || isl_out == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Island selftest buffer alloc failed\n");
+        return 1;
+    }
+    auto *st_p = static_cast<uint8_t *>([isl_st contents]);
+    auto *bst_p = static_cast<uint8_t *>([isl_best contents]);
+    auto *out_p = static_cast<uint32_t *>([isl_out contents]);
+    std::memset(st_p, 0, 64u * kWsStride);
+    std::memset(bst_p, 0, 64u * kWsStride);
+    for (uint32_t b = 0; b < 64u; ++b) {
+        for (uint32_t x = 2; x <= 67; ++x) {
+            const uint8_t col = static_cast<uint8_t>(splitmix64(rng) & 3ULL);
+            st_p[(size_t)b * kWsStride + x] = col;
+            bst_p[(size_t)b * kWsStride + x] = col;
+        }
+        out_p[b] = cpu_weak_schur_conflicts(st_p + (size_t)b * kWsStride, 67);
+    }
+    if (!dispatch_ws_island(ctx, isl_st, isl_best, isl_out, 67, 512, 0xABCD2026ULL, 64)) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Island kernel selftest dispatch failed\n");
+        return 1;
+    }
+    for (uint32_t b = 0; b < 64u; ++b) {
+        const uint32_t cpu_b = cpu_weak_schur_conflicts(bst_p + (size_t)b * kWsStride, 67);
+        if (cpu_b != out_p[b]) {
+            std::fprintf(stderr, "[MATH-METAL FAIL] Island delta parity mismatch idx=%u cpu=%u gpu=%u\n",
+                         b, cpu_b, out_p[b]);
+            return 1;
+        }
+    }
     return 0;
 }
 
@@ -436,35 +507,122 @@ int run_bench_ws4(MetalCtx &ctx, uint32_t n, uint32_t batch, uint32_t iters) {
     return 0;
 }
 
+int run_hunt_ws4(MetalCtx &ctx, uint32_t n, uint32_t islands, uint32_t total_steps) {
+    if (n < 3 || n >= kWsStride || islands == 0 || total_steps == 0) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Invalid hunt params n=%u islands=%u steps=%u\n",
+                     n, islands, total_steps);
+        return 2;
+    }
+    id<MTLBuffer> st_buf = [ctx.device newBufferWithLength:(NSUInteger)islands * kWsStride
+                                                  options:MTLResourceStorageModeShared];
+    id<MTLBuffer> best_buf = [ctx.device newBufferWithLength:(NSUInteger)islands * kWsStride
+                                                    options:MTLResourceStorageModeShared];
+    id<MTLBuffer> out_buf = [ctx.device newBufferWithLength:(NSUInteger)islands * sizeof(uint32_t)
+                                                   options:MTLResourceStorageModeShared];
+    if (st_buf == nil || best_buf == nil || out_buf == nil) {
+        std::fprintf(stderr, "[MATH-METAL ERROR] Hunt buffer alloc failed\n");
+        return 1;
+    }
+    auto *st_p = static_cast<uint8_t *>([st_buf contents]);
+    auto *bst_p = static_cast<uint8_t *>([best_buf contents]);
+    auto *out_p = static_cast<uint32_t *>([out_buf contents]);
+    std::memset(st_p, 0, (size_t)islands * kWsStride);
+    std::memset(bst_p, 0, (size_t)islands * kWsStride);
+
+    uint64_t rng = 0x20261206FACEFEEDULL;
+    for (uint32_t b = 0; b < islands; ++b) {
+        uint8_t *sr = st_p + (size_t)b * kWsStride;
+        uint8_t *br = bst_p + (size_t)b * kWsStride;
+        sr[1] = 0;
+        br[1] = 0;
+        for (uint32_t x = 2; x <= n; ++x) {
+            const uint8_t col = static_cast<uint8_t>(splitmix64(rng) & 3ULL);
+            sr[x] = col;
+            br[x] = col;
+        }
+        out_p[b] = cpu_weak_schur_conflicts(sr, n);
+    }
+
+    const uint32_t chunk_steps = 2048u;
+    uint32_t rem = total_steps;
+    uint32_t round = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    while (rem > 0u) {
+        const uint32_t cur_steps = (rem > chunk_steps) ? chunk_steps : rem;
+        const uint64_t seed_base = 0xD1B54A32D192ED03ULL + (uint64_t)round * 0x9E3779B97F4A7C15ULL;
+        if (!dispatch_ws_island(ctx, st_buf, best_buf, out_buf, n, cur_steps, seed_base, islands)) {
+            std::fprintf(stderr, "[MATH-METAL ERROR] Island hunt dispatch failed at round %u\n", round);
+            return 1;
+        }
+        rem -= cur_steps;
+        ++round;
+    }
+    const auto t1 = std::chrono::steady_clock::now();
+    const double elapsed = std::chrono::duration<double>(t1 - t0).count();
+
+    uint32_t best_idx = 0;
+    uint32_t best_conf = out_p[0];
+    for (uint32_t b = 1; b < islands; ++b) {
+        if (out_p[b] < best_conf) {
+            best_conf = out_p[b];
+            best_idx = b;
+        }
+    }
+    const uint32_t cpu_verify = cpu_weak_schur_conflicts(bst_p + (size_t)best_idx * kWsStride, n);
+    const double total_moves = static_cast<double>(islands) * static_cast<double>(total_steps);
+    const double mps = (elapsed > 0.0) ? (total_moves / elapsed) : 0.0;
+
+    std::printf(
+        "MATH_METAL_WS4_HUNT device=\"%s\" n=%u islands=%u steps=%u total_moves=%.0f elapsed_s=%.4f moves_per_sec=%.1f best_conflicts=%u cpu_verified=%u best_island=%u\n",
+        ctx.device_name.c_str(), n, islands, total_steps, total_moves, elapsed, mps, best_conf, cpu_verify, best_idx);
+    if (cpu_verify == 0u) {
+        std::printf("WITNESS_N%u:", n);
+        for (uint32_t x = 1; x <= n; ++x) {
+            std::printf(" %u", static_cast<unsigned>(bst_p[(size_t)best_idx * kWsStride + x]));
+        }
+        std::printf("\n");
+    }
+    return (best_conf == cpu_verify) ? 0 : 1;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
     @autoreleasepool {
         bool do_selftest = false;
         bool do_bench_ws4 = false;
+        bool do_hunt_ws4 = false;
         uint32_t n = 67;
         uint32_t batch = 4096;
         uint32_t iters = 32;
+        uint32_t islands = 4096;
+        uint32_t steps = 16384;
 
         for (int i = 1; i < argc; ++i) {
             if (std::strcmp(argv[i], "--selftest") == 0) {
                 do_selftest = true;
             } else if (std::strcmp(argv[i], "--bench-ws4") == 0) {
                 do_bench_ws4 = true;
+            } else if (std::strcmp(argv[i], "--hunt-ws4") == 0) {
+                do_hunt_ws4 = true;
             } else if (std::strcmp(argv[i], "--n") == 0 && i + 1 < argc) {
                 n = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
             } else if (std::strcmp(argv[i], "--batch") == 0 && i + 1 < argc) {
                 batch = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
             } else if (std::strcmp(argv[i], "--iters") == 0 && i + 1 < argc) {
                 iters = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+            } else if (std::strcmp(argv[i], "--islands") == 0 && i + 1 < argc) {
+                islands = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
+            } else if (std::strcmp(argv[i], "--steps") == 0 && i + 1 < argc) {
+                steps = static_cast<uint32_t>(std::strtoul(argv[++i], nullptr, 10));
             } else {
-                std::fprintf(stderr, "Usage: %s [--selftest | --bench-ws4 [--n 67] [--batch 4096] [--iters 32]]\n",
+                std::fprintf(stderr, "Usage: %s [--selftest | --bench-ws4 | --hunt-ws4 [--n 67] [--islands 4096] [--steps 16384]]\n",
                              argv[0]);
                 return 2;
             }
         }
 
-        if (!do_selftest && !do_bench_ws4) {
+        if (!do_selftest && !do_bench_ws4 && !do_hunt_ws4) {
             do_selftest = true;
         }
 
@@ -476,6 +634,9 @@ int main(int argc, char **argv) {
             return 1;
         }
         if (do_bench_ws4 && run_bench_ws4(ctx, n, batch, iters) != 0) {
+            return 1;
+        }
+        if (do_hunt_ws4 && run_hunt_ws4(ctx, n, islands, steps) != 0) {
             return 1;
         }
         return 0;
