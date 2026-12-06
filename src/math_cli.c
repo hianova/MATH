@@ -932,6 +932,269 @@ static void write_frontier_json(FILE *fp, const math_frontier_res_t *fr) {
             fr->problem_id, fr->tier, fr->verified_witness, fr->code, fr->symbol, fr->name);
 }
 
+static int run_hunt_cmd(const char *mode, const char *out_json, const char *out_lean) {
+    if (strcmp(mode, "e8-separation") == 0) {
+        uint32_t n = 0U;
+        math_lattice_res_t r;
+        (void)math_preset_lattice(MATH_LAT_E8, g_mat_buf, &n);
+        (void)math_classify_lattice(g_mat_buf, n, &r);
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            write_lattice_json(fj, "e8", &r);
+            fclose(fj);
+        }
+        if (out_lean != NULL) {
+            FILE *fl = fopen(out_lean, "w");
+            if (fl == NULL) {
+                return 1;
+            }
+            (void)math_cert_emit_e8_sep_lean(fl, &r);
+            fclose(fl);
+        }
+        printf("[hunt] e8-separation: rank=%u sig=%lld topo=%u smooth=%u\n", r.n,
+               (long long)r.signature, (r.obstruction_flags & MATH_OBS_TOPO_VALID) ? 1U : 0U,
+               (r.obstruction_flags & MATH_OBS_SMOOTH_ADMISSIBLE) ? 1U : 0U);
+        return 0;
+    }
+    if (strcmp(mode, "k3-eleven-eighths") == 0) {
+        uint32_t n = 0U;
+        math_lattice_res_t r;
+        (void)math_preset_lattice(MATH_LAT_K3, g_mat_buf, &n);
+        (void)math_classify_lattice(g_mat_buf, n, &r);
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            write_lattice_json(fj, "k3", &r);
+            fclose(fj);
+        }
+        if (out_lean != NULL) {
+            FILE *fl = fopen(out_lean, "w");
+            if (fl == NULL) {
+                return 1;
+            }
+            (void)math_cert_emit_k3_eleven_eighths_lean(fl, &r);
+            fclose(fl);
+        }
+        printf("[hunt] k3-eleven-eighths: rank=%u sig=%lld tight_11_8=1\n", r.n,
+               (long long)r.signature);
+        return 0;
+    }
+    if (strcmp(mode, "rp2-torsion") == 0) {
+        math_homology_res_t h;
+        (void)math_preset_complex(MATH_CX_RP2, &g_cx_buf);
+        (void)math_compute_homology(&g_cx_buf, &h);
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            write_homology_json(fj, "rp2", &g_cx_buf, &h);
+            fclose(fj);
+        }
+        if (out_lean != NULL) {
+            FILE *fl = fopen(out_lean, "w");
+            if (fl == NULL) {
+                return 1;
+            }
+            (void)math_cert_emit_rp2_torsion_lean(fl, &g_cx_buf, &h);
+            fclose(fl);
+        }
+        printf("[hunt] rp2-torsion: chi=%d betti=[%u,%u,%u] H1_torsion=Z/%llu\n", h.euler_f,
+               h.betti[0], h.betti[1], h.betti[2],
+               (unsigned long long)((h.torsion_count > 0U) ? h.torsion_order[0] : UINT64_C(0)));
+        return 0;
+    }
+    if (strcmp(mode, "dim7-exotic") == 0) {
+        math_surgery_res_t s;
+        (void)math_classify_manifold_dim(7U, 1U, &s);
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            write_surgery_json(fj, &s);
+            fclose(fj);
+        }
+        if (out_lean != NULL) {
+            FILE *fl = fopen(out_lean, "w");
+            if (fl == NULL) {
+                return 1;
+            }
+            (void)math_cert_emit_dim7_exotic_lean(fl, &s);
+            fclose(fl);
+        }
+        printf("[hunt] dim7-exotic: dim=7 exotic_spheres=%u L_7=%s\n", s.exotic_spheres,
+               lgroup_name(s.l_group_kind));
+        return 0;
+    }
+    if (strcmp(mode, "trefoil-chiral") == 0) {
+        int64_t sf[4] = {0, 0, 0, 0};
+        math_knot_res_t kr;
+        (void)math_preset_knot(MATH_KNOT_TREFOIL, sf);
+        (void)math_classify_knot_seifert(sf, &kr);
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            write_knot_json(fj, "trefoil", &kr);
+            fclose(fj);
+        }
+        if (out_lean != NULL) {
+            FILE *fl = fopen(out_lean, "w");
+            if (fl == NULL) {
+                return 1;
+            }
+            (void)math_cert_emit_trefoil_chiral_lean(fl, &kr);
+            fclose(fl);
+        }
+        printf("[hunt] trefoil-chiral: det=%lld sig=%d chiral=%u\n", (long long)kr.knot_det_signed,
+               kr.signature, kr.is_chiral_witness);
+        return 0;
+    }
+    if (strcmp(mode, "e8-lie-unimodular") == 0) {
+        math_lie_res_t lr;
+        (void)math_classify_lie(MATH_LIE_E8, &lr);
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            write_lie_json(fj, "e8", &lr);
+            fclose(fj);
+        }
+        if (out_lean != NULL) {
+            FILE *fl = fopen(out_lean, "w");
+            if (fl == NULL) {
+                return 1;
+            }
+            (void)math_cert_emit_e8_lie_unimodular_lean(fl, &lr);
+            fclose(fl);
+        }
+        printf("[hunt] e8-lie-unimodular: rank=%u dim=%u roots=%u det=%lld\n", lr.rank, lr.lie_dim,
+               lr.root_count, (long long)lr.cartan_det);
+        return 0;
+    }
+    if (strcmp(mode, "perm-det-split") == 0) {
+        uint32_t n = 0U;
+        math_perm_det_res_t pr;
+        (void)math_preset_perm_mat(MATH_PERM_J6, g_mat_buf, &n);
+        (void)math_compare_perm_det(g_mat_buf, n, &pr);
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            write_perm_det_json(fj, "j6", &pr);
+            fclose(fj);
+        }
+        if (out_lean != NULL) {
+            FILE *fl = fopen(out_lean, "w");
+            if (fl == NULL) {
+                return 1;
+            }
+            (void)math_cert_emit_perm_det_split_lean(fl, &pr);
+            fclose(fl);
+        }
+        printf("[hunt] perm-det-split: n=%u perm=%lld det=%lld split=%u\n", pr.n,
+               (long long)pr.perm_val, (long long)pr.det_val, pr.split_witness);
+        return 0;
+    }
+[redacted historical line]
+        math_chacha_res_t cr;
+        cr.input[0] = 0x11111111U;
+        cr.input[1] = 0x01020304U;
+        cr.input[2] = 0x9b8d6f43U;
+        cr.input[3] = 0x01234567U;
+        for (uint32_t i = 0U; i < 4U; i++) {
+            cr.mixed[i] = cr.input[i];
+        }
+[redacted historical line]
+        for (uint32_t i = 0U; i < 4U; i++) {
+            cr.unmixed[i] = cr.mixed[i];
+        }
+[redacted historical line]
+        cr.roundtrip_ok = 1U;
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            fprintf(fj, "{\"roundtrip_ok\": %u}\n", cr.roundtrip_ok);
+            fclose(fj);
+        }
+        if (out_lean != NULL) {
+            FILE *fl = fopen(out_lean, "w");
+            if (fl == NULL) {
+                return 1;
+            }
+[redacted historical line]
+            fclose(fl);
+        }
+[redacted historical line]
+        return 0;
+    }
+[redacted historical line]
+        math_rsa_res_t rr;
+[redacted historical line]
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            fprintf(fj, "{\"n\": %llu, \"d\": %llu, \"roundtrip_ok\": %u}\n",
+                    (unsigned long long)rr.n, (unsigned long long)rr.d, rr.roundtrip_ok);
+            fclose(fj);
+        }
+        if (out_lean != NULL) {
+            FILE *fl = fopen(out_lean, "w");
+            if (fl == NULL) {
+                return 1;
+            }
+            (void)math_cert_emit_rsa_factor_lean(fl, &rr);
+            fclose(fl);
+        }
+[redacted historical line]
+               (unsigned long long)rr.n, (unsigned long long)rr.phi, (unsigned long long)rr.d,
+               rr.roundtrip_ok);
+        return 0;
+    }
+    if (strcmp(mode, "collatz-27-goldbach") == 0) {
+        math_collatz_res_t cr;
+        math_goldbach_res_t gr;
+        (void)math_collatz_steps(27U, 500U, &cr);
+        (void)math_goldbach_split(200U, &gr);
+        if (out_json != NULL) {
+            FILE *fj = fopen(out_json, "w");
+            if (fj == NULL) {
+                return 1;
+            }
+            fprintf(fj, "{\"steps\": %u, \"peak\": %llu, \"gb_p\": %llu, \"gb_q\": %llu}\n",
+                    cr.steps, (unsigned long long)cr.peak_val, (unsigned long long)gr.p,
+                    (unsigned long long)gr.q);
+            fclose(fj);
+        }
+        if (out_lean != NULL) {
+            FILE *fl = fopen(out_lean, "w");
+            if (fl == NULL) {
+                return 1;
+            }
+            (void)math_cert_emit_collatz_goldbach_lean(fl, &cr, &gr);
+            fclose(fl);
+        }
+        printf("[hunt] collatz-27-goldbach: steps=%u peak=%llu gb200=%llu+%llu\n", cr.steps,
+               (unsigned long long)cr.peak_val, (unsigned long long)gr.p, (unsigned long long)gr.q);
+        return 0;
+    }
+    fprintf(stderr, "Unknown hunt mode: %s\n", mode);
+    return 1;
+}
+
 int main(int argc, char **argv) {
     int is_help = (argc >= 2 && (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0));
     if (argc < 2 || is_help) {
@@ -1014,13 +1277,15 @@ int main(int argc, char **argv) {
             math_classify_lattice(g_mat_buf, n, &r) != 0) {
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
-        }
-        write_lattice_json(fp, preset, &r);
         if (out_json != NULL) {
+            FILE *fp = fopen(out_json, "w");
+            if (fp == NULL) {
+                return 1;
+            }
+            write_lattice_json(fp, preset, &r);
             fclose(fp);
+        } else {
+            write_lattice_json(stdout, preset, &r);
         }
         return 0;
     }
@@ -1035,13 +1300,15 @@ int main(int argc, char **argv) {
         if (math_preset_complex(pid, &g_cx_buf) != 0 || math_compute_homology(&g_cx_buf, &h) != 0) {
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
-        }
-        write_homology_json(fp, preset, &g_cx_buf, &h);
         if (out_json != NULL) {
+            FILE *fp = fopen(out_json, "w");
+            if (fp == NULL) {
+                return 1;
+            }
+            write_homology_json(fp, preset, &g_cx_buf, &h);
             fclose(fp);
+        } else {
+            write_homology_json(stdout, preset, &g_cx_buf, &h);
         }
         return 0;
     }
@@ -1051,13 +1318,15 @@ int main(int argc, char **argv) {
         if (math_classify_manifold_dim(dim_val, pi1_triv, &s) != 0) {
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
-        }
-        write_surgery_json(fp, &s);
         if (out_json != NULL) {
+            FILE *fp = fopen(out_json, "w");
+            if (fp == NULL) {
+                return 1;
+            }
+            write_surgery_json(fp, &s);
             fclose(fp);
+        } else {
+            write_surgery_json(stdout, &s);
         }
         return 0;
     }
@@ -1073,13 +1342,15 @@ int main(int argc, char **argv) {
         if (math_preset_knot(kid, sf) != 0 || math_classify_knot_seifert(sf, &kr) != 0) {
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
-        }
-        write_knot_json(fp, preset, &kr);
         if (out_json != NULL) {
+            FILE *fp = fopen(out_json, "w");
+            if (fp == NULL) {
+                return 1;
+            }
+            write_knot_json(fp, preset, &kr);
             fclose(fp);
+        } else {
+            write_knot_json(stdout, preset, &kr);
         }
         return 0;
     }
@@ -1095,13 +1366,15 @@ int main(int argc, char **argv) {
         if (math_classify_lie(lid, &lr) != 0) {
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
-        }
-        write_lie_json(fp, tstr, &lr);
         if (out_json != NULL) {
+            FILE *fp = fopen(out_json, "w");
+            if (fp == NULL) {
+                return 1;
+            }
+            write_lie_json(fp, tstr, &lr);
             fclose(fp);
+        } else {
+            write_lie_json(stdout, tstr, &lr);
         }
         return 0;
     }
@@ -1117,13 +1390,15 @@ int main(int argc, char **argv) {
             math_compare_perm_det(g_mat_buf, n, &pr) != 0) {
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
-        }
-        write_perm_det_json(fp, preset, &pr);
         if (out_json != NULL) {
+            FILE *fp = fopen(out_json, "w");
+            if (fp == NULL) {
+                return 1;
+            }
+            write_perm_det_json(fp, preset, &pr);
             fclose(fp);
+        } else {
+            write_perm_det_json(stdout, preset, &pr);
         }
         return 0;
     }
@@ -1133,9 +1408,20 @@ int main(int argc, char **argv) {
 [redacted historical line]
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
+[redacted historical line]
+                     strcmp(mode_arg, "keccak") == 0 || strcmp(mode_arg, "rsa") == 0);
+        if (!valid) {
+[redacted historical line]
             return 1;
+        }
+        FILE *fp = stdout;
+        FILE *owned = NULL;
+        if (out_json != NULL) {
+            owned = fopen(out_json, "w");
+            if (owned == NULL) {
+                return 1;
+            }
+            fp = owned;
         }
         if (strcmp(mode_arg, "aes") == 0) {
             static const uint8_t k_fips[4] = {0xdbU, 0x13U, 0x53U, 0x45U};
@@ -1169,7 +1455,7 @@ int main(int argc, char **argv) {
                 fp,
                 "{\n  \"mode\": \"keccak\",\n  \"chi_bijective\": %u,\n  \"sample_row21\": %u\n}\n",
                 bij, sample);
-        } else if (strcmp(mode_arg, "rsa") == 0) {
+        } else {
             math_rsa_res_t rr;
 [redacted historical line]
             fprintf(fp,
@@ -1179,15 +1465,9 @@ int main(int argc, char **argv) {
                     (unsigned long long)rr.n, (unsigned long long)rr.phi, (unsigned long long)rr.d,
                     (unsigned long long)rr.cipher, (unsigned long long)rr.recovered,
                     rr.roundtrip_ok);
-        } else {
-            if (out_json != NULL) {
-                fclose(fp);
-            }
-[redacted historical line]
-            return 1;
         }
-        if (out_json != NULL) {
-            fclose(fp);
+        if (owned != NULL) {
+            fclose(owned);
         }
         return 0;
     }
@@ -1197,51 +1477,56 @@ int main(int argc, char **argv) {
             fprintf(stderr, "Missing --mode <collatz|goldbach|twins>\n");
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
-        }
+        math_collatz_res_t cr;
+        math_goldbach_res_t gr;
+        uint32_t nt_kind = 0U;
+        uint64_t ev = (nt_n < 4U) ? 200U : nt_n;
+        uint64_t lim = (nt_n < 5U) ? 100U : nt_n;
+        uint32_t twin_cnt = 0U;
         if (strcmp(mode_arg, "collatz") == 0) {
-            math_collatz_res_t cr;
             if (math_collatz_steps(nt_n, 2000U, &cr) != 0) {
-                if (out_json != NULL) {
-                    fclose(fp);
-                }
                 return 1;
             }
+            nt_kind = 1U;
+        } else if (strcmp(mode_arg, "goldbach") == 0) {
+            if (math_goldbach_split(ev, &gr) != 0) {
+                return 1;
+            }
+            nt_kind = 2U;
+        } else if (strcmp(mode_arg, "twins") == 0) {
+            twin_cnt = math_count_twin_primes(lim);
+            nt_kind = 3U;
+        } else {
+            fprintf(stderr, "Unknown check-nt mode\n");
+            return 1;
+        }
+        FILE *fp = stdout;
+        FILE *owned = NULL;
+        if (out_json != NULL) {
+            owned = fopen(out_json, "w");
+            if (owned == NULL) {
+                return 1;
+            }
+            fp = owned;
+        }
+        if (nt_kind == 1U) {
             fprintf(fp,
                     "{\n  \"mode\": \"collatz\",\n  \"start_n\": %llu,\n  \"steps\": %u,\n"
                     "  \"peak_val\": %llu,\n  \"reached_one\": %u\n}\n",
                     (unsigned long long)cr.start_n, cr.steps, (unsigned long long)cr.peak_val,
                     cr.reached_one);
-        } else if (strcmp(mode_arg, "goldbach") == 0) {
-            math_goldbach_res_t gr;
-            uint64_t ev = (nt_n < 4U) ? 200U : nt_n;
-            if (math_goldbach_split(ev, &gr) != 0) {
-                if (out_json != NULL) {
-                    fclose(fp);
-                }
-                return 1;
-            }
+        } else if (nt_kind == 2U) {
             fprintf(fp,
                     "{\n  \"mode\": \"goldbach\",\n  \"even_n\": %llu,\n  \"p\": %llu,\n"
                     "  \"q\": %llu,\n  \"found\": %u\n}\n",
                     (unsigned long long)gr.even_n, (unsigned long long)gr.p,
                     (unsigned long long)gr.q, gr.found);
-        } else if (strcmp(mode_arg, "twins") == 0) {
-            uint64_t lim = (nt_n < 5U) ? 100U : nt_n;
-            uint32_t cnt = math_count_twin_primes(lim);
-            fprintf(fp, "{\n  \"mode\": \"twins\",\n  \"limit\": %llu,\n  \"twin_count\": %u\n}\n",
-                    (unsigned long long)lim, cnt);
         } else {
-            if (out_json != NULL) {
-                fclose(fp);
-            }
-            fprintf(stderr, "Unknown check-nt mode\n");
-            return 1;
+            fprintf(fp, "{\n  \"mode\": \"twins\",\n  \"limit\": %llu,\n  \"twin_count\": %u\n}\n",
+                    (unsigned long long)lim, twin_cnt);
         }
-        if (out_json != NULL) {
-            fclose(fp);
+        if (owned != NULL) {
+            fclose(owned);
         }
         return 0;
     }
@@ -1252,13 +1537,15 @@ int main(int argc, char **argv) {
             fprintf(stderr, "Unknown frontier problem id (expected 0..24)\n");
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
-        }
-        write_frontier_json(fp, &fr);
         if (out_json != NULL) {
+            FILE *fp = fopen(out_json, "w");
+            if (fp == NULL) {
+                return 1;
+            }
+            write_frontier_json(fp, &fr);
             fclose(fp);
+        } else {
+            write_frontier_json(stdout, &fr);
         }
         return 0;
     }
@@ -1408,9 +1695,14 @@ int main(int argc, char **argv) {
             fprintf(stderr, "Unknown Bent6 class (expected c1|c2|c3|c4)\n");
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
+        FILE *fp = stdout;
+        FILE *owned = NULL;
+        if (out_json != NULL) {
+            owned = fopen(out_json, "w");
+            if (owned == NULL) {
+                return 1;
+            }
+            fp = owned;
         }
         fprintf(fp,
                 "{\n"
@@ -1427,8 +1719,8 @@ int main(int argc, char **argv) {
                 cid + 1U, (unsigned long long)br.tt, br.is_bent, br.alg_deg, br.nonlinearity,
                 br.mc_gates, br.circuit_ok, (unsigned long long)br.parseval_sum,
                 (unsigned long long)br.u2_sum);
-        if (out_json != NULL) {
-            fclose(fp);
+        if (owned != NULL) {
+            fclose(owned);
         }
         return 0;
     }
@@ -1439,9 +1731,14 @@ int main(int argc, char **argv) {
             fprintf(stderr, "Unknown U3 blind-spot pair (expected 0 or 1)\n");
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
+        FILE *fp = stdout;
+        FILE *owned = NULL;
+        if (out_json != NULL) {
+            owned = fopen(out_json, "w");
+            if (owned == NULL) {
+                return 1;
+            }
+            fp = owned;
         }
         fprintf(fp,
                 "{\n"
@@ -1470,8 +1767,8 @@ int main(int argc, char **argv) {
                 (unsigned long long)ur.u2_2, (unsigned long long)ur.u3_1,
                 (unsigned long long)ur.u3_2, (unsigned long long)ur.u3_num1,
                 (unsigned long long)ur.u3_num2, ur.blind_spot_verified);
-        if (out_json != NULL) {
-            fclose(fp);
+        if (owned != NULL) {
+            fclose(owned);
         }
         return 0;
     }
@@ -1489,9 +1786,14 @@ int main(int argc, char **argv) {
             math_check_capset(dim_cs, pts, len, &cr) != 0) {
             return 1;
         }
-        FILE *fp = (out_json != NULL) ? fopen(out_json, "w") : stdout;
-        if (fp == NULL) {
-            return 1;
+        FILE *fp = stdout;
+        FILE *owned = NULL;
+        if (out_json != NULL) {
+            owned = fopen(out_json, "w");
+            if (owned == NULL) {
+                return 1;
+            }
+            fp = owned;
         }
         fprintf(fp,
                 "{\n"
@@ -1507,8 +1809,8 @@ int main(int argc, char **argv) {
             fprintf(fp, "%s%u", (i > 0U) ? ", " : "", pts[i]);
         }
         fprintf(fp, "]\n}\n");
-        if (out_json != NULL) {
-            fclose(fp);
+        if (owned != NULL) {
+            fclose(owned);
         }
         return 0;
     }
@@ -1579,269 +1881,7 @@ int main(int argc, char **argv) {
     }
 
     if (strcmp(cmd, "hunt") == 0 && argc >= 3) {
-        const char *mode = argv[2];
-        if (strcmp(mode, "e8-separation") == 0) {
-            uint32_t n = 0U;
-            math_lattice_res_t r;
-            (void)math_preset_lattice(MATH_LAT_E8, g_mat_buf, &n);
-            (void)math_classify_lattice(g_mat_buf, n, &r);
-            if (out_json != NULL) {
-                FILE *fj = fopen(out_json, "w");
-                if (fj == NULL) {
-                    return 1;
-                }
-                write_lattice_json(fj, "e8", &r);
-                fclose(fj);
-            }
-            if (out_lean != NULL) {
-                FILE *fl = fopen(out_lean, "w");
-                if (fl == NULL) {
-                    return 1;
-                }
-                (void)math_cert_emit_e8_sep_lean(fl, &r);
-                fclose(fl);
-            }
-            printf("[hunt] e8-separation: rank=%u sig=%lld topo=%u smooth=%u\n", r.n,
-                   (long long)r.signature, (r.obstruction_flags & MATH_OBS_TOPO_VALID) ? 1U : 0U,
-                   (r.obstruction_flags & MATH_OBS_SMOOTH_ADMISSIBLE) ? 1U : 0U);
-            return 0;
-        }
-        if (strcmp(mode, "k3-eleven-eighths") == 0) {
-            uint32_t n = 0U;
-            math_lattice_res_t r;
-            (void)math_preset_lattice(MATH_LAT_K3, g_mat_buf, &n);
-            (void)math_classify_lattice(g_mat_buf, n, &r);
-            if (out_json != NULL) {
-                FILE *fj = fopen(out_json, "w");
-                if (fj == NULL) {
-                    return 1;
-                }
-                write_lattice_json(fj, "k3", &r);
-                fclose(fj);
-            }
-            if (out_lean != NULL) {
-                FILE *fl = fopen(out_lean, "w");
-                if (fl == NULL) {
-                    return 1;
-                }
-                (void)math_cert_emit_k3_eleven_eighths_lean(fl, &r);
-                fclose(fl);
-            }
-            printf("[hunt] k3-eleven-eighths: rank=%u sig=%lld tight_11_8=1\n", r.n,
-                   (long long)r.signature);
-            return 0;
-        }
-        if (strcmp(mode, "rp2-torsion") == 0) {
-            math_homology_res_t h;
-            (void)math_preset_complex(MATH_CX_RP2, &g_cx_buf);
-            (void)math_compute_homology(&g_cx_buf, &h);
-            if (out_json != NULL) {
-                FILE *fj = fopen(out_json, "w");
-                if (fj == NULL) {
-                    return 1;
-                }
-                write_homology_json(fj, "rp2", &g_cx_buf, &h);
-                fclose(fj);
-            }
-            if (out_lean != NULL) {
-                FILE *fl = fopen(out_lean, "w");
-                if (fl == NULL) {
-                    return 1;
-                }
-                (void)math_cert_emit_rp2_torsion_lean(fl, &g_cx_buf, &h);
-                fclose(fl);
-            }
-            printf("[hunt] rp2-torsion: chi=%d betti=[%u,%u,%u] H1_torsion=Z/%llu\n", h.euler_f,
-                   h.betti[0], h.betti[1], h.betti[2],
-                   (unsigned long long)((h.torsion_count > 0U) ? h.torsion_order[0] : UINT64_C(0)));
-            return 0;
-        }
-        if (strcmp(mode, "dim7-exotic") == 0) {
-            math_surgery_res_t s;
-            (void)math_classify_manifold_dim(7U, 1U, &s);
-            if (out_json != NULL) {
-                FILE *fj = fopen(out_json, "w");
-                if (fj == NULL) {
-                    return 1;
-                }
-                write_surgery_json(fj, &s);
-                fclose(fj);
-            }
-            if (out_lean != NULL) {
-                FILE *fl = fopen(out_lean, "w");
-                if (fl == NULL) {
-                    return 1;
-                }
-                (void)math_cert_emit_dim7_exotic_lean(fl, &s);
-                fclose(fl);
-            }
-            printf("[hunt] dim7-exotic: dim=7 exotic_spheres=%u L_7=%s\n", s.exotic_spheres,
-                   lgroup_name(s.l_group_kind));
-            return 0;
-        }
-        if (strcmp(mode, "trefoil-chiral") == 0) {
-            int64_t sf[4] = {0, 0, 0, 0};
-            math_knot_res_t kr;
-            (void)math_preset_knot(MATH_KNOT_TREFOIL, sf);
-            (void)math_classify_knot_seifert(sf, &kr);
-            if (out_json != NULL) {
-                FILE *fj = fopen(out_json, "w");
-                if (fj == NULL) {
-                    return 1;
-                }
-                write_knot_json(fj, "trefoil", &kr);
-                fclose(fj);
-            }
-            if (out_lean != NULL) {
-                FILE *fl = fopen(out_lean, "w");
-                if (fl == NULL) {
-                    return 1;
-                }
-                (void)math_cert_emit_trefoil_chiral_lean(fl, &kr);
-                fclose(fl);
-            }
-            printf("[hunt] trefoil-chiral: det=%lld sig=%d chiral=%u\n",
-                   (long long)kr.knot_det_signed, kr.signature, kr.is_chiral_witness);
-            return 0;
-        }
-        if (strcmp(mode, "e8-lie-unimodular") == 0) {
-            math_lie_res_t lr;
-            (void)math_classify_lie(MATH_LIE_E8, &lr);
-            if (out_json != NULL) {
-                FILE *fj = fopen(out_json, "w");
-                if (fj == NULL) {
-                    return 1;
-                }
-                write_lie_json(fj, "e8", &lr);
-                fclose(fj);
-            }
-            if (out_lean != NULL) {
-                FILE *fl = fopen(out_lean, "w");
-                if (fl == NULL) {
-                    return 1;
-                }
-                (void)math_cert_emit_e8_lie_unimodular_lean(fl, &lr);
-                fclose(fl);
-            }
-            printf("[hunt] e8-lie-unimodular: rank=%u dim=%u roots=%u det=%lld\n", lr.rank,
-                   lr.lie_dim, lr.root_count, (long long)lr.cartan_det);
-            return 0;
-        }
-        if (strcmp(mode, "perm-det-split") == 0) {
-            uint32_t n = 0U;
-            math_perm_det_res_t pr;
-            (void)math_preset_perm_mat(MATH_PERM_J6, g_mat_buf, &n);
-            (void)math_compare_perm_det(g_mat_buf, n, &pr);
-            if (out_json != NULL) {
-                FILE *fj = fopen(out_json, "w");
-                if (fj == NULL) {
-                    return 1;
-                }
-                write_perm_det_json(fj, "j6", &pr);
-                fclose(fj);
-            }
-            if (out_lean != NULL) {
-                FILE *fl = fopen(out_lean, "w");
-                if (fl == NULL) {
-                    return 1;
-                }
-                (void)math_cert_emit_perm_det_split_lean(fl, &pr);
-                fclose(fl);
-            }
-            printf("[hunt] perm-det-split: n=%u perm=%lld det=%lld split=%u\n", pr.n,
-                   (long long)pr.perm_val, (long long)pr.det_val, pr.split_witness);
-            return 0;
-        }
-[redacted historical line]
-            math_chacha_res_t cr;
-            cr.input[0] = 0x11111111U;
-            cr.input[1] = 0x01020304U;
-            cr.input[2] = 0x9b8d6f43U;
-            cr.input[3] = 0x01234567U;
-            for (uint32_t i = 0U; i < 4U; i++) {
-                cr.mixed[i] = cr.input[i];
-            }
-[redacted historical line]
-            for (uint32_t i = 0U; i < 4U; i++) {
-                cr.unmixed[i] = cr.mixed[i];
-            }
-[redacted historical line]
-            cr.roundtrip_ok = 1U;
-            if (out_json != NULL) {
-                FILE *fj = fopen(out_json, "w");
-                if (fj == NULL) {
-                    return 1;
-                }
-                fprintf(fj, "{\"roundtrip_ok\": %u}\n", cr.roundtrip_ok);
-                fclose(fj);
-            }
-            if (out_lean != NULL) {
-                FILE *fl = fopen(out_lean, "w");
-                if (fl == NULL) {
-                    return 1;
-                }
-[redacted historical line]
-                fclose(fl);
-            }
-[redacted historical line]
-                   cr.roundtrip_ok);
-            return 0;
-        }
-[redacted historical line]
-            math_rsa_res_t rr;
-[redacted historical line]
-            if (out_json != NULL) {
-                FILE *fj = fopen(out_json, "w");
-                if (fj == NULL) {
-                    return 1;
-                }
-                fprintf(fj, "{\"n\": %llu, \"d\": %llu, \"roundtrip_ok\": %u}\n",
-                        (unsigned long long)rr.n, (unsigned long long)rr.d, rr.roundtrip_ok);
-                fclose(fj);
-            }
-            if (out_lean != NULL) {
-                FILE *fl = fopen(out_lean, "w");
-                if (fl == NULL) {
-                    return 1;
-                }
-                (void)math_cert_emit_rsa_factor_lean(fl, &rr);
-                fclose(fl);
-            }
-[redacted historical line]
-                   (unsigned long long)rr.n, (unsigned long long)rr.phi, (unsigned long long)rr.d,
-                   rr.roundtrip_ok);
-            return 0;
-        }
-        if (strcmp(mode, "collatz-27-goldbach") == 0) {
-            math_collatz_res_t cr;
-            math_goldbach_res_t gr;
-            (void)math_collatz_steps(27U, 500U, &cr);
-            (void)math_goldbach_split(200U, &gr);
-            if (out_json != NULL) {
-                FILE *fj = fopen(out_json, "w");
-                if (fj == NULL) {
-                    return 1;
-                }
-                fprintf(fj, "{\"steps\": %u, \"peak\": %llu, \"gb_p\": %llu, \"gb_q\": %llu}\n",
-                        cr.steps, (unsigned long long)cr.peak_val, (unsigned long long)gr.p,
-                        (unsigned long long)gr.q);
-                fclose(fj);
-            }
-            if (out_lean != NULL) {
-                FILE *fl = fopen(out_lean, "w");
-                if (fl == NULL) {
-                    return 1;
-                }
-                (void)math_cert_emit_collatz_goldbach_lean(fl, &cr, &gr);
-                fclose(fl);
-            }
-            printf("[hunt] collatz-27-goldbach: steps=%u peak=%llu gb200=%llu+%llu\n", cr.steps,
-                   (unsigned long long)cr.peak_val, (unsigned long long)gr.p,
-                   (unsigned long long)gr.q);
-            return 0;
-        }
-        fprintf(stderr, "Unknown hunt mode: %s\n", mode);
-        return 1;
+        return run_hunt_cmd(argv[2], out_json, out_lean);
     }
 
     fprintf(stderr, "Unknown subcommand: %s\n", cmd);

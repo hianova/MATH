@@ -961,6 +961,12 @@ int math_classify_lie(uint32_t lie_id, math_lie_res_t *out) {
     return 0;
 }
 
+static const uint32_t k_pow2_u32[17] = {
+    UINT32_C(1),     UINT32_C(2),    UINT32_C(4),    UINT32_C(8),    UINT32_C(16),
+    UINT32_C(32),    UINT32_C(64),   UINT32_C(128),  UINT32_C(256),  UINT32_C(512),
+    UINT32_C(1024),  UINT32_C(2048), UINT32_C(4096), UINT32_C(8192), UINT32_C(16384),
+    UINT32_C(32768), UINT32_C(65536)};
+
 int math_ryser_perm_i64(const int64_t *mat, uint32_t n, int64_t *perm_out) {
     if (mat == NULL || perm_out == NULL || n == 0U || n > MATH_MAX_PERM_N) {
         return -1;
@@ -969,12 +975,12 @@ int math_ryser_perm_i64(const int64_t *mat, uint32_t n, int64_t *perm_out) {
     if (nu == 0U || nu > (size_t)MATH_MAX_PERM_N) {
         return -1;
     }
-    uint32_t total_masks = UINT32_C(1) << (uint32_t)nu;
+    uint32_t total_masks = k_pow2_u32[nu];
     math_i128 acc = 0;
     for (uint32_t mask = UINT32_C(1); mask < total_masks; mask++) {
         size_t bits = 0U;
         for (size_t c = 0U; c < nu; c++) {
-            if (((mask >> (uint32_t)c) & UINT32_C(1)) != 0U) {
+            if ((mask & k_pow2_u32[c]) != 0U) {
                 bits++;
             }
         }
@@ -982,7 +988,7 @@ int math_ryser_perm_i64(const int64_t *mat, uint32_t n, int64_t *perm_out) {
         for (size_t r = 0U; r < nu; r++) {
             math_i128 row_sum = 0;
             for (size_t c = 0U; c < nu; c++) {
-                if (((mask >> (uint32_t)c) & UINT32_C(1)) != 0U) {
+                if ((mask & k_pow2_u32[c]) != 0U) {
                     row_sum += (math_i128)mat[r * nu + c];
                 }
             }
@@ -1474,7 +1480,22 @@ static uint32_t popcount_u32(uint32_t v) {
 
 int math_fwht_u64_tt(uint32_t n, uint64_t tt, int32_t *out_w, int32_t *max_abs_out,
                      uint64_t *parseval_out, uint64_t *u2_sum_out) {
-    return flow_fwht_u64_tt(n, tt, out_w, max_abs_out, parseval_out, u2_sum_out);
+    switch (n) {
+    case 1U:
+        return flow_fwht_u64_tt(1U, tt, out_w, max_abs_out, parseval_out, u2_sum_out);
+    case 2U:
+        return flow_fwht_u64_tt(2U, tt, out_w, max_abs_out, parseval_out, u2_sum_out);
+    case 3U:
+        return flow_fwht_u64_tt(3U, tt, out_w, max_abs_out, parseval_out, u2_sum_out);
+    case 4U:
+        return flow_fwht_u64_tt(4U, tt, out_w, max_abs_out, parseval_out, u2_sum_out);
+    case 5U:
+        return flow_fwht_u64_tt(5U, tt, out_w, max_abs_out, parseval_out, u2_sum_out);
+    case 6U:
+        return flow_fwht_u64_tt(6U, tt, out_w, max_abs_out, parseval_out, u2_sum_out);
+    default:
+        return -1;
+    }
 }
 
 uint32_t math_alg_deg_u64(uint32_t n, uint64_t tt) {
@@ -1482,12 +1503,13 @@ uint32_t math_alg_deg_u64(uint32_t n, uint64_t tt) {
         return 0U;
     }
     uint8_t anf[64];
-    uint32_t len = UINT32_C(1) << n;
+    uint32_t n_m = n & 7U;
+    uint32_t len = k_pow2_u32[n_m];
     for (uint32_t x = 0U; x < len; x++) {
         anf[x] = (uint8_t)((tt >> x) & UINT64_C(1));
     }
-    for (uint32_t bit = 0U; bit < n; bit++) {
-        uint32_t step = UINT32_C(1) << bit;
+    for (uint32_t bit = 0U; bit < n_m; bit++) {
+        uint32_t step = k_pow2_u32[bit & 7U];
         for (uint32_t mask = 0U; mask < len; mask++) {
             if ((mask & step) != UINT32_C(0)) {
                 anf[mask] ^= anf[mask ^ step];
