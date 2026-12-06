@@ -229,3 +229,214 @@ kernel void weak_schur_sa_island(
     }
     best_conflicts_out[gid] = best_conf;
 }
+
+static inline uint ram4_full_triangles(device const ulong *adj, uint n, ulong valid_mask) {
+    uint total = 0u;
+    for (uint c = 0u; c < 4u; ++c) {
+        device const ulong *rows = adj + (ulong)c * 64UL;
+        for (uint u = 0u; u < n; ++u) {
+            ulong edges = rows[u] & tail_mask_gt(u, valid_mask);
+            while (edges != 0UL) {
+                uint v = (uint)ctz(edges);
+                edges &= (edges - 1UL);
+                total += popcount64(rows[u] & rows[v] & tail_mask_gt(v, valid_mask));
+            }
+        }
+    }
+    return total;
+}
+
+kernel void ramsey_4color_sa_island(
+    device ulong *adj_buf [[buffer(0)]],
+    device ulong *best_adj_buf [[buffer(1)]],
+    device uint *best_conflicts_out [[buffer(2)]],
+    constant uint &n [[buffer(3)]],
+    constant uint &steps_per_launch [[buffer(4)]],
+    constant ulong &seed_base [[buffer(5)]],
+    constant uint &batch_count [[buffer(6)]],
+    uint gid [[thread_position_in_grid]])
+{
+    if (gid >= batch_count || n < 3u || n > 64u) {
+        return;
+    }
+    device ulong *adj = adj_buf + (ulong)gid * 256UL;
+    device ulong *best_adj = best_adj_buf + (ulong)gid * 256UL;
+    ulong valid_mask = (n >= 64u) ? (~0UL) : ((1UL << n) - 1UL);
+
+    uint cur_conf = ram4_full_triangles(adj, n, valid_mask);
+    uint best_conf = best_conflicts_out[gid];
+    if (cur_conf < best_conf) {
+        best_conf = cur_conf;
+        for (uint c = 0u; c < 4u; ++c) {
+            for (uint i = 0u; i < n; ++i) {
+                best_adj[c * 64u + i] = adj[c * 64u + i];
+            }
+        }
+    }
+
+    ulong rng = seed_base ^ (((ulong)gid + 1UL) * 0x9E3779B97F4A7C15UL);
+    if (rng == 0UL) {
+        rng = 0xBEEF20261206CAFEUL;
+    }
+
+    for (uint step = 0u; step < steps_per_launch; ++step) {
+        if (cur_conf == 0u) {
+            break;
+        }
+        ulong r1 = xorshift64(rng);
+        ulong r2 = xorshift64(rng);
+        uint a = (uint)(r1 % (ulong)n);
+        uint b = (a + 1u + (uint)((r1 >> 16) % (ulong)(n - 1u))) % n;
+        uint u = (a < b) ? a : b;
+        uint v = (a < b) ? b : a;
+
+        uint old_c = 0u;
+        ulong bit_v = 1UL << v;
+        for (uint c = 0u; c < 4u; ++c) {
+            if ((adj[c * 64u + u] & bit_v) != 0UL) {
+                old_c = c;
+                break;
+            }
+        }
+        uint new_c = (old_c + 1u + (uint)((r1 >> 32) % 3UL)) & 3u;
+
+        uint old_tri = popcount64(adj[old_c * 64u + u] & adj[old_c * 64u + v]);
+        uint new_tri = popcount64(adj[new_c * 64u + u] & adj[new_c * 64u + v]);
+        int delta = (int)new_tri - (int)old_tri;
+
+        bool accept = (delta <= 0);
+        if (!accept && delta == 1) {
+            uint mask = (step < (steps_per_launch >> 1)) ? 31u : 255u;
+            accept = (((uint)r2 & mask) == 0u);
+        } else if (!accept && delta == 2 && step < (steps_per_launch >> 2)) {
+            accept = (((uint)r2 & 127u) == 0u);
+        }
+
+        if (accept) {
+            ulong bit_u = 1UL << u;
+            adj[old_c * 64u + u] &= ~bit_v;
+            adj[old_c * 64u + v] &= ~bit_u;
+            adj[new_c * 64u + u] |= bit_v;
+            adj[new_c * 64u + v] |= bit_u;
+            cur_conf = (uint)((int)cur_conf + delta);
+            if (cur_conf < best_conf) {
+                best_conf = cur_conf;
+                for (uint c = 0u; c < 4u; ++c) {
+                    for (uint i = 0u; i < n; ++i) {
+                        best_adj[c * 64u + i] = adj[c * 64u + i];
+                    }
+                }
+            }
+        }
+    }
+
+    best_conflicts_out[gid] = best_conf;
+}
+
+static inline uint s6_count_for_elem(device const uchar *c, uint n, uint x, uchar col) {
+    uint cnt = 0u;
+    uint amax = x >> 1;
+    for (uint a = 1u; a <= amax; ++a) {
+        if (c[a] == col && c[x - a] == col) {
+            ++cnt;
+        }
+    }
+    if (2u * x <= n && c[2u * x] == col) {
+        ++cnt;
+    }
+    uint max_rhs = (n >= x) ? (n - x) : 0u;
+    uint lim1 = (max_rhs < (x - 1u)) ? max_rhs : (x - 1u);
+    for (uint a = 1u; a <= lim1; ++a) {
+        if (c[a] == col && c[x + a] == col) {
+            ++cnt;
+        }
+    }
+    for (uint b = x + 1u; b <= max_rhs; ++b) {
+        if (c[b] == col && c[x + b] == col) {
+            ++cnt;
+        }
+    }
+    return cnt;
+}
+
+static inline uint s6_full_conflicts(device const uchar *c, uint n) {
+    uint cnt = 0u;
+    for (uint a = 1u; a <= n; ++a) {
+        uchar ca = c[a];
+        uint bmax = n - a;
+        for (uint b = a; b <= bmax; ++b) {
+            if (c[b] == ca && c[a + b] == ca) {
+                ++cnt;
+            }
+        }
+    }
+    return cnt;
+}
+
+kernel void schur_6color_sa_island(
+    device uchar *state_colorings [[buffer(0)]],
+    device uchar *best_colorings [[buffer(1)]],
+    device uint *best_conflicts_out [[buffer(2)]],
+    constant uint &n [[buffer(3)]],
+    constant uint &stride [[buffer(4)]],
+    constant uint &steps_per_launch [[buffer(5)]],
+    constant ulong &seed_base [[buffer(6)]],
+    constant uint &batch_count [[buffer(7)]],
+    uint gid [[thread_position_in_grid]])
+{
+    if (gid >= batch_count || n < 2u || n >= stride) {
+        return;
+    }
+    device uchar *st_ptr = state_colorings + (ulong)gid * (ulong)stride;
+    device uchar *best_ptr = best_colorings + (ulong)gid * (ulong)stride;
+
+    uint cur_conf = s6_full_conflicts(st_ptr, n);
+    uint best_conf = best_conflicts_out[gid];
+    if (cur_conf < best_conf) {
+        best_conf = cur_conf;
+        for (uint x = 1u; x <= n; ++x) {
+            best_ptr[x] = st_ptr[x];
+        }
+    }
+
+    ulong rng = seed_base ^ (((ulong)gid + 1UL) * 0x9E3779B97F4A7C15UL);
+    if (rng == 0UL) {
+        rng = 0xDEADBEEF12345678UL;
+    }
+
+    for (uint step = 0u; step < steps_per_launch; ++step) {
+        if (cur_conf == 0u) {
+            break;
+        }
+        ulong r1 = xorshift64(rng);
+        ulong r2 = xorshift64(rng);
+        uint x = 2u + (uint)(r1 % (ulong)(n - 1u));
+        uchar old_col = st_ptr[x];
+        uchar new_col = (uchar)((old_col + 1u + (uint)((r1 >> 16) % 5UL)) % 6u);
+
+        uint old_cnt = s6_count_for_elem(st_ptr, n, x, old_col);
+        uint new_cnt = s6_count_for_elem(st_ptr, n, x, new_col);
+        int delta = (int)new_cnt - (int)old_cnt;
+
+        bool accept = (delta <= 0);
+        if (!accept && delta == 1) {
+            uint mask = (step < (steps_per_launch >> 1)) ? 31u : 255u;
+            accept = (((uint)r2 & mask) == 0u);
+        } else if (!accept && delta == 2 && step < (steps_per_launch >> 2)) {
+            accept = (((uint)r2 & 127u) == 0u);
+        }
+
+        if (accept) {
+            st_ptr[x] = new_col;
+            cur_conf = (uint)((int)cur_conf + delta);
+            if (cur_conf < best_conf) {
+                best_conf = cur_conf;
+                for (uint i = 1u; i <= n; ++i) {
+                    best_ptr[i] = st_ptr[i];
+                }
+            }
+        }
+    }
+
+    best_conflicts_out[gid] = best_conf;
+}
