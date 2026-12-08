@@ -427,7 +427,7 @@ def solve_chung_3x16_plus_3(td_path: Path) -> Tuple[Dict[str, object], Optional[
 
 
 def main() -> int:
-    out_json = Path("/path/to/user/Documents/nature/MATH/build/ramsey_frontier_results.json")
+    out_json = Path(__file__).resolve().parent.parent / "build" / "ramsey_frontier_results.json"
     out_json.parent.mkdir(parents=True, exist_ok=True)
     existing = {}
     if out_json.exists():
