@@ -9,6 +9,7 @@ CC ?= clang
 CLANG_TIDY ?= $(shell command -v clang-tidy || echo /opt/homebrew/opt/llvm/bin/clang-tidy)
 CLANG_FORMAT ?= $(shell command -v clang-format || echo /opt/homebrew/opt/llvm/bin/clang-format)
 PYTHON ?= python3
+JOBS ?= 4
 
 UNAME_S := $(shell uname -s)
 FLOW_BUILD_LEAN := $(abspath $(FLOW_DIR))/build/lean
@@ -55,7 +56,7 @@ OLEANS := \
 C_SOURCES := src/math_ring0.c src/math_cli.c
 C_HEADERS := include/math_core.h include/math_wire.h src/math_cert.h
 
-.PHONY: all lean fmt metal-search verify-all test gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7 distill clean
+.PHONY: all lean fast-lean fmt metal-search verify verify-all fast-verify test gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7 distill clean
 
 all: lean $(RING0_OBJ) $(MATH_BIN)
 
@@ -184,14 +185,57 @@ endif
 fmt:
 	$(CLANG_FORMAT) -i $(C_HEADERS) $(C_SOURCES)
 
+MATH_SUBMODS := \
+	Ring0Core \
+	Algebra \
+	Lattice \
+	Homology \
+	Manifold \
+	Knot3D \
+	LieAlgebra \
+	Complexity \
+	ProofComplexity \
+	Combinatorics \
+[redacted historical line]
+	ComplexityFrontiers \
+	MillenniumAndPrimes \
+	FiniteForm \
+	AdditiveSpectrum \
+	BooleanComplexity \
+	SboxComplexity \
+	ExtremalWitnesses \
+	RadoInfiniteCert \
+	FrontierWitnessCert \
+	Wave4RamseyCert \
+	RamseyR3333Cert \
+	Theory
+MATH_CHECKS := $(patsubst %,build/lean/Math/%.checked,$(MATH_SUBMODS)) build/lean/Math.checked
+MATH_CHECK_MODS := $(patsubst %,Math.%,$(MATH_SUBMODS)) Math
+
+build/lean/Math/%.checked: build/lean/Math/%.olean
+	LEAN_PATH="$(LEAN_SEARCH)" $(LEANCHECKER) Math.$* && touch $@
+
+build/lean/Math.checked: build/lean/Math.olean
+	LEAN_PATH="$(LEAN_SEARCH)" $(LEANCHECKER) Math && touch $@
+
+build/lean/Math.axioms.checked: $(MATH_CHECKS) $(SCHEMA_HDR)
+	@$(PYTHON) -c 'import re, sys, pathlib; \
+	bad = [str(p) for p in [*pathlib.Path("Math").glob("*.lean"), pathlib.Path("Math.lean")] if re.search(r"\b(sorry|axiom|sorryAx)\b", re.sub(r"/-.*?-/", " ", re.sub(r"--[^\n]*", " ", p.read_text(encoding="utf-8")), flags=re.S))]; \
+	assert not bad, f"Forbidden sorry/axiom in {bad}"'
+	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) --run Math.lean emit-schema build/math_schema_abi.check.h
+	cmp -s $(SCHEMA_HDR) build/math_schema_abi.check.h
+	@rm -f build/math_schema_abi.check.h
+	@touch $@
+
+fast-lean: build/lean/Math.axioms.checked
+	@echo "[Gate 0 Incremental] PASS (0 sorry, 0 axioms, 24 modules leanchecked, schema bit-exact)"
+
 gate0: lean
 	@echo "[Gate 0] Lean 4 pure-Init 17-pillar tower, leanchecker & schema check"
 	@$(PYTHON) -c 'import re, sys, pathlib; \
 	bad = [str(p) for p in [*pathlib.Path("Math").glob("*.lean"), pathlib.Path("Math.lean")] if re.search(r"\b(sorry|axiom|sorryAx)\b", re.sub(r"/-.*?-/", " ", re.sub(r"--[^\n]*", " ", p.read_text(encoding="utf-8")), flags=re.S))]; \
 	assert not bad, f"Forbidden sorry/axiom in {bad}"'
-[redacted historical line]
-		LEAN_PATH="$(LEAN_SEARCH)" $(LEANCHECKER) "$$mod" || exit 1; \
-	done
+	@printf '%s\n' $(MATH_CHECK_MODS) | xargs -P $(JOBS) -I {} sh -c 'LEAN_PATH="$(LEAN_SEARCH)" "$(LEANCHECKER)" "$$1" || exit 255' _ {}
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) --run Math.lean emit-schema build/math_schema_abi.check.h
 	cmp -s $(SCHEMA_HDR) build/math_schema_abi.check.h
 	@rm -f build/math_schema_abi.check.h
@@ -304,6 +348,11 @@ gate7: $(MATH_BIN)
 
 verify-all: gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7
 	@echo "[MATH] ALL 8 VERIFICATION GATES PASSED."
+
+verify: verify-all
+
+fast-verify: fast-lean test
+	@echo "[MATH] INCREMENTAL FAST-VERIFY PASSED."
 
 test: $(MATH_BIN) gate2 gate3 gate4
 	$(CC) $(C17_RING0_FLAGS) -c tests/test_ring0_headers.c -o build/test_ring0_headers_r0.o
