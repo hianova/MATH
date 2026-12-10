@@ -1532,11 +1532,7 @@ def run_capset_ag9_3_hunt() -> Dict:
         "our_best": best_k,
         "our_certified_lean": False,
         "witness_paths": [],
-        "lean_theorems": [
-            "Math.BooleanComplexity.capset_n3_optimal_9",
-            "Math.BooleanComplexity.capset_n4_optimal_20",
-            "Math.BooleanComplexity.capset_n5_optimal_45",
-        ],
+        "lean_theorems": [],
         "efls_products_verified": {
             "ag6_hill_cap_112_zero_3ap": ok6 and bad6 == 0,
             "c4_x_c5_900_zero_3ap": ok900 and bad900 == 0,
