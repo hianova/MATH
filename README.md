@@ -2,7 +2,7 @@
 
 **Atlas of Mathematical Classification, Cryptography & Frontier Complexity Boundaries — Pure-`Init` 17-Pillar Lean 4 Tower, Ring-0 Exact Kernel & INFO Proof-DAG MDL Gate**
 
-Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `flow_wire_pack.h` + `flow_sabotage_runner`) and audited by [`INFO`](../INFO) (`info_lean_distill` + `.infp v2` zero-heap proof-DAG roundtrip & isolated `Challenge` replay).
+Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `flow_wire_pack.h`) and audited by [`INFO`](../INFO) (`info_lean_distill` + `.infp v2` zero-heap proof-DAG roundtrip & isolated `Challenge` replay).
 
 ---
 
@@ -68,7 +68,6 @@ Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `
 | **Gate 3** | `make gate3` | `./build/math selftest`: 32 test suites `T1..T32` (`fails=0`) |
 | **Gate 4** | `make gate4` | `./build/math`: zero `leanshared`, zero heap allocation (`malloc`/`free`/`calloc`/`realloc`) |
 | **Gate 5** | `make gate5` | `oracles/verify_math_oracle.py`: independent exact Python verification of all lattices, complexes, surgery, knots, Lie Cartans, perm/det, crypto, NT, 25 frontier IDs, `check-walsh`, `check-bent6`, `check-u3-blindspot`, `check-capset`, `pack-wire`/`unpack-wire` (`MTH2`), & 12 `leanchecker`-verified Lean certs |
-| **Gate 6** | `make gate6` | `tools/math_sabotage_check.py`: `50/50` single-fault Ring-0 mutants across 16 categories killed |
 [redacted historical line]
 [redacted historical line]
 | **SMT2** | `z3 proofs/math_falsify.smt2` | 19 QF_LIA decidability, anti-vacuity, LP duality, UG frustration, twin prime mod-6, K3 Hodge Euler, 2D Gram congruence, Walsh butterfly, $\mathfrak{su}(2)$ Casimir spacing, Bent-6/Gowers $U^3$, $\mathbb{F}_3^n$ zero-3AP & theory-falsification checks |

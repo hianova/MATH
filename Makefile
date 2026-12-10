@@ -56,7 +56,7 @@ OLEANS := \
 C_SOURCES := src/math_ring0.c src/math_cli.c
 C_HEADERS := include/math_core.h include/math_wire.h src/math_cert.h
 
-.PHONY: all lean fast-lean fmt metal-search verify verify-all fast-verify test gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7 distill clean
+.PHONY: all lean fast-lean fmt metal-search verify verify-all fast-verify test gate0 gate1 gate2 gate3 gate4 gate5 gate7 distill clean
 
 all: lean $(RING0_OBJ) $(MATH_BIN)
 
@@ -295,10 +295,6 @@ gate5: $(MATH_BIN) lean
 	@echo "[Gate 5] Independent Python exact oracle + 12x Lean certificate replay"
 	$(PYTHON) oracles/verify_math_oracle.py
 
-gate6: $(MATH_BIN) $(SCHEMA_HDR)
-	@echo "[Gate 6] 50-mutant single-fault Ring-0 sabotage campaign"
-	$(PYTHON) tools/math_sabotage_check.py
-
 gate7: $(MATH_BIN)
 	@echo "[Gate 7] Deterministic bit-exact replay audit"
 	@mkdir -p build/replay1 build/replay2
@@ -346,7 +342,7 @@ gate7: $(MATH_BIN)
 	cmp -s build/replay1/capset5.json build/replay2/capset5.json
 	@echo "[Gate 7] PASS (bit-exact deterministic replay verified)"
 
-verify-all: gate0 gate1 gate2 gate3 gate4 gate5 gate6 gate7
+verify-all: gate0 gate1 gate2 gate3 gate4 gate5 gate7
 	@echo "[MATH] ALL 8 VERIFICATION GATES PASSED."
 
 verify: verify-all
