@@ -13,6 +13,8 @@
        `Math.Lattice.e8Entry` / `e8Quad`, `Math.Homology.tetraD1` / `tetraD2` / `Chain5`,
        and `Math.Knot3D.Seifert2` symmetrized forms `V + V^T` / `seifertSymDet`.
 -/
+import Math.LieAlgebra
+import Math.Knot3D
 import Math.MillenniumAndPrimes
 
 namespace Math.FiniteForm
@@ -22,7 +24,6 @@ open Math.Lattice
 open Math.Homology
 open Math.Knot3D
 [redacted historical line]
-open Math.ComplexityFrontiers
 
 /-! ## 1. General Finite-Dimensional Vector & Matrix Primitives -/
 

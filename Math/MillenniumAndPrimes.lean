@@ -1,8 +1,8 @@
 /-
-  Math.MillenniumAndPrimes — Layer 4c: Tier 5 Millennium Problems, Tier 6 Number Theory & 25-Problem Atlas
+  Math.MillenniumAndPrimes — Layer 4c: Tier 5 Millennium Problems, Tier 6 Number Theory & 19-Problem Atlas
   =========================================================================================================
   Pure Lean 4.36.0 formalization (`Init` only, zero Mathlib, zero `sorry`, zero `axiom`).
-  Covers Tier 5 (Millennium Million), Tier 6 (Numberphile / NT), and the Complete 25-Problem 6-Tier Atlas:
+  Covers Tier 5 (Millennium Million), Tier 6 (Numberphile / NT), and the Complete 19-Problem 5-Tier Atlas:
     17. zeta(s) = 0     (Critical-line reflection involution, mirror zeros off s=1/2, Mobius identity <= 30)
     18. div u = 0       (3D discrete divergence, shear flow witness, Navier-Stokes viscous decay vs Euler)
     19. Delta > 0       (Yang-Mills spectral mass gap isolation, SU(2) non-Abelian bracket & Jacobi identity)
@@ -11,16 +11,14 @@
     23. 3n + 1          (Collatz odd-step evenness, 4-2-1 cycle, exact 2^k -> 1 induction, 27 in 111 steps)
     24. 2n = p + q      (Primality divisor-check, odd prime sum even, exhaustive Goldbach 4..200)
     25. p, p + 2        (Twin prime mod-6 structure `(p+1) % 6 = 0` for `p > 3`, exact 8 pairs < 100)
-    + Complete 25-problem, 6-tier Frontier Atlas exhaustive unification.
+    + Complete 19-problem, 5-tier Frontier Atlas exhaustive unification.
 -/
-import Math.ComplexityFrontiers
+[redacted historical line]
 
 namespace Math.MillenniumAndPrimes
 
 open Math.Algebra
-open Math.Complexity
 [redacted historical line]
-open Math.ComplexityFrontiers
 
 /-! ## 17. zeta(s) = 0 (Riemann Hypothesis Reflection Symmetry & Mobius Function) -/
 
@@ -396,23 +394,21 @@ theorem twin_primes_below_100_count_8 :
   decide
 
 
-/-! ## Complete 25-Problem 6-Tier Frontier Atlas Unification -/
+/-! ## Complete 19-Problem 5-Tier Frontier Atlas Unification -/
 
-/-- Six severity/impact tiers of the Frontier Mathematics & Cryptography Atlas. -/
+/-- Five severity/impact tiers of the Frontier Mathematics & Cryptography Atlas. -/
 inductive ThreatTier where
   | Doomsday
   | PostQuantumBroken
   | NicheLocks
-  | TextbookRewrite
   | MillenniumMillion
   | NumberphileVideo
   deriving Repr, DecidableEq
 
-/-- All 25 mathematical, cryptographic, complexity, Millennium, and number-theory problems. -/
+/-- All 19 mathematical, cryptographic, Millennium, and number-theory problems. -/
 inductive FrontierProblem where
 [redacted historical line]
 [redacted historical line]
-  | SATInP
   | SHA256Preimage
   | AESBlockCipher
   | LatticeLWE
@@ -422,54 +418,46 @@ inductive FrontierProblem where
   | BilinearPairing
   | IsogenyWalk
 [redacted historical line]
-  | ETHSubexp
-  | MatrixMultOmega
-  | Smale9thLP
-  | UniqueGames
   | RiemannHypothesis
   | NavierStokes
   | YangMillsGap
   | HodgeConjecture
   | BSDConjecture
-  | VPvsVNP
   | Collatz3n1
   | GoldbachSum
   | TwinPrimes
   deriving Repr, DecidableEq
 
-/-- Canonical classification mapping each of the 25 problems to its threat/impact tier. -/
+/-- Canonical classification mapping each of the 19 problems to its threat/impact tier. -/
 def frontierTier : FrontierProblem → ThreatTier
 [redacted historical line]
 [redacted historical line]
 [redacted historical line]
-  | .ETHSubexp | .MatrixMultOmega | .Smale9thLP | .UniqueGames => .TextbookRewrite
   | .RiemannHypothesis | .NavierStokes | .YangMillsGap | .HodgeConjecture | .BSDConjecture =>
     .MillenniumMillion
-  | .VPvsVNP | .Collatz3n1 | .GoldbachSum | .TwinPrimes => .NumberphileVideo
+  | .Collatz3n1 | .GoldbachSum | .TwinPrimes => .NumberphileVideo
 
-/-- Complete ordered enumeration of all 25 Frontier Atlas problems. -/
+/-- Complete ordered enumeration of all 19 Frontier Atlas problems. -/
 def allFrontierProblems : List FrontierProblem :=
 [redacted historical line]
 [redacted historical line]
 [redacted historical line]
-  , .ETHSubexp, .MatrixMultOmega, .Smale9thLP, .UniqueGames
   , .RiemannHypothesis, .NavierStokes, .YangMillsGap, .HodgeConjecture, .BSDConjecture
-  , .VPvsVNP, .Collatz3n1, .GoldbachSum, .TwinPrimes
+  , .Collatz3n1, .GoldbachSum, .TwinPrimes
   ]
 
-/-- Exact 6-tier partition check: `5 + 4 + 3 + 4 + 5 + 4 = 25` distinct problems. -/
-theorem frontier_25_tier_counts :
-    allFrontierProblems.length = 25 ∧
-      allFrontierProblems.eraseDups.length = 25 ∧
-      (allFrontierProblems.filter (fun p => frontierTier p = .Doomsday)).length = 5 ∧
+/-- Exact 5-tier partition check: `4 + 4 + 3 + 5 + 3 = 19` distinct problems. -/
+theorem frontier_19_tier_counts :
+    allFrontierProblems.length = 19 ∧
+      allFrontierProblems.eraseDups.length = 19 ∧
+      (allFrontierProblems.filter (fun p => frontierTier p = .Doomsday)).length = 4 ∧
       (allFrontierProblems.filter (fun p => frontierTier p = .PostQuantumBroken)).length = 4 ∧
       (allFrontierProblems.filter (fun p => frontierTier p = .NicheLocks)).length = 3 ∧
-      (allFrontierProblems.filter (fun p => frontierTier p = .TextbookRewrite)).length = 4 ∧
       (allFrontierProblems.filter (fun p => frontierTier p = .MillenniumMillion)).length = 5 ∧
-      (allFrontierProblems.filter (fun p => frontierTier p = .NumberphileVideo)).length = 4 := by
+      (allFrontierProblems.filter (fun p => frontierTier p = .NumberphileVideo)).length = 3 := by
   decide
 
-/-- Every one of the 6 Frontier Atlas tiers is inhabited by a classified problem. -/
+/-- Every one of the 5 Frontier Atlas tiers is inhabited by a classified problem. -/
 theorem frontier_tier_exhaustive :
     ∀ t : ThreatTier, ∃ p : FrontierProblem, frontierTier p = t := by
   intro t
@@ -477,22 +465,18 @@ theorem frontier_tier_exhaustive :
 [redacted historical line]
   · exact ⟨.LatticeLWE, rfl⟩
   · exact ⟨.BilinearPairing, rfl⟩
-  · exact ⟨.ETHSubexp, rfl⟩
   · exact ⟨.RiemannHypothesis, rfl⟩
   · exact ⟨.Collatz3n1, rfl⟩
 
-/-- Grand 6-Tier Frontier Atlas Unification joining concrete kernel witnesses from all 6 tiers! -/
-theorem frontier_25_grand_unification :
+/-- Grand 5-Tier Frontier Atlas Unification joining concrete kernel witnesses from all 5 tiers! -/
+theorem frontier_19_grand_unification :
     modPow (modPow 65 17 3233) 2753 3233 = 65 ∧
       chachaQR 0x11111111 0x01020304 0x9b8d6f43 0x01234567 =
         (0xea2a92f4, 0xcb1cf8ce, 0x4581472e, 0x5881c4bb) ∧
       (3 : Nat) ^ 3 < 2 ^ 5 ∧
-      (7 : Nat) ^ 11 < 2 ^ 31 ∧
       hodgeEuler k3HodgeDiamond = 24 ∧
-      collatzIter 111 27 = 1 ∧
-      perm3 allOnes3 ≠ det3 allOnes3 := by
+      collatzIter 111 27 = 1 := by
 [redacted historical line]
-    strassen_exponent_lt_282, hodge_k3_diamond_and_euler.2, collatz_4_2_1_and_27_witness.2,
-    perm_det_char0_vs_char2_split.2.2.1⟩
+    hodge_k3_diamond_and_euler.2, collatz_4_2_1_and_27_witness.2⟩
 
 end Math.MillenniumAndPrimes

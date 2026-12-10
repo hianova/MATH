@@ -1,26 +1,22 @@
 /-
-  Math.Combinatorics — Layer 3d: Extremal Combinatorics, Markov Alternation & Physical No-Go Relaxations
-  ======================================================================================================
+  Math.Combinatorics — Layer 3d: Extremal Combinatorics & Physical No-Go Relaxations
+  ===================================================================================
   Pure-`Init` Lean 4.36.0 (zero Mathlib, zero `sorry`, zero custom axioms).
-  Imports `Math.ProofComplexity` (reusing `MonCircuit`, `vecLe`, `boolLe`, `monotone_circuit_is_monotone`).
 
   Consolidates verified frontier certificates & assumption-relaxation theorems:
     1. Exact rational interval-cover disproof of `n = 5` Shifted Lonely Runner Conjecture (sLRC):
        `v = [1, 2, 3, 4, 5]`, `s = [0, 29, 35, 33, 22] / 48` (gap `<= 55/336 < 1/6` everywhere on `[0, 1]`).
     2. Exact Schur Number certificates (`S(2) = 4`, `S(3) >= 13`, `S(4) >= 44`) + Frankl missing-union relaxation.
-    3. Exact Markov NOT-gate separation (`~PARITY_3` requires 2 NOTs vs `PARITY_3` takes 1 NOT) & `n = 5` 3-drop witness.
-    4. Physical No-Go Boundaries & Exact Assumption Relaxations:
+    3. Physical No-Go Boundaries & Exact Assumption Relaxations:
        - Discrete Earnshaw 3D static levitation No-Go vs Meissner diamagnetic / time-averaged saddle traps.
        - Lorentz reciprocal scattering No-Go & Hermitian 2x2/3x3 EP No-Go vs Non-Hermitian PT EP2/EP3,
          non-reciprocal skin gain, topological SSH point/bulk gap opening, and Petermann anti-hype SNR bound.
        - Positive-index / single-negative evanescence vs Double-Negative metamaterial (`n < 0`),
          plus conservative passive shield energy accounting vs active actuation.
 -/
-import Math.ProofComplexity
+import Math.Algebra
 
 namespace Math.Combinatorics
-
-open Math.ProofComplexity
 
 /-! ## Section 0: Local Integer Helpers -/
 
@@ -374,145 +370,6 @@ theorem frankl_almost_uc_below_half :
 theorem frankl_closure_repair_restores_half :
     let repaired := [0, 1] :: almostUCFamily
     freqInFamily 0 repaired * 2 ≥ repaired.length := by
-  decide
-
-
-/-! ## Section 3: Markov Exact 1-NOT vs 2-NOT Separation & `n = 5` Alternation -/
-
-/-- Canonical normal form of any Boolean circuit with at most ONE NOT gate:
-    one monotone subcircuit `invSub` (from `Math.ProofComplexity.MonCircuit`) whose output
-    is inverted and fed as wire `n` into a monotone `(n + 1)`-input `outer` circuit. -/
-structure Not1Circuit (n : Nat) where
-  invSub : MonCircuit n
-  outer : MonCircuit (n + 1)
-  deriving Repr
-
-def Not1Circuit.eval {n : Nat} (c : Not1Circuit n) (x : Fin n → Bool) : Bool :=
-  let ext : Fin (n + 1) → Bool := fun i =>
-    if h : i.val < n then x ⟨i.val, h⟩ else !(c.invSub.eval x)
-  c.outer.eval ext
-
-private theorem ext_vecLe_same_inv {n : Nat} (inv : MonCircuit n) {x y : Fin n → Bool}
-    (hxy : vecLe x y) (hinv : inv.eval x = inv.eval y) :
-    vecLe
-      (fun i : Fin (n + 1) => if h : i.val < n then x ⟨i.val, h⟩ else !(inv.eval x))
-      (fun i : Fin (n + 1) => if h : i.val < n then y ⟨i.val, h⟩ else !(inv.eval y)) := by
-  intro i
-  by_cases hi : i.val < n
-  · simp only [hi, ↓reduceDIte]
-    exact hxy ⟨i.val, hi⟩
-  · simp only [hi, ↓reduceDIte]
-    rw [hinv]
-    intro h; exact h
-
-/-- Markov's 1-NOT Obstruction: no 1-NOT circuit of ANY size can exhibit two `true -> false` drops
-    (`true -> false -> true -> false`) along a monotone chain `x0 <= x1 <= x2 <= x3`. -/
-theorem not1_no_two_drops {n : Nat} (c : Not1Circuit n)
-    (x0 x1 x2 x3 : Fin n → Bool)
-    (h01 : vecLe x0 x1) (h12 : vecLe x1 x2) (h23 : vecLe x2 x3) :
-    ¬ (c.eval x0 = true ∧ c.eval x1 = false ∧ c.eval x2 = true ∧ c.eval x3 = false) := by
-  rintro ⟨hc0, hc1, hc2, hc3⟩
-  have hmono_sub01 := monotone_circuit_is_monotone c.invSub x0 x1 h01
-  have hmono_sub12 := monotone_circuit_is_monotone c.invSub x1 x2 h12
-  have hmono_sub23 := monotone_circuit_is_monotone c.invSub x2 x3 h23
-  cases hv1 : c.invSub.eval x1 with
-  | false =>
-    have hv0 : c.invSub.eval x0 = false := by
-      cases h0 : c.invSub.eval x0 with
-      | false => rfl
-      | true => exact absurd (hmono_sub01 h0) (by rw [hv1]; decide)
-    have h_ext := ext_vecLe_same_inv c.invSub h01 (hv0.trans hv1.symm)
-    have h_outer := monotone_circuit_is_monotone c.outer _ _ h_ext
-    have hc1' : c.eval x1 = true := h_outer hc0
-    rw [hc1] at hc1'; contradiction
-  | true =>
-    have hv2 : c.invSub.eval x2 = true := hmono_sub12 hv1
-    have hv3 : c.invSub.eval x3 = true := hmono_sub23 hv2
-    have h_ext := ext_vecLe_same_inv c.invSub h23 (hv2.trans hv3.symm)
-    have h_outer := monotone_circuit_is_monotone c.outer _ _ h_ext
-    have hc3' : c.eval x3 = true := h_outer hc2
-    rw [hc3] at hc3'; contradiction
-
-def parity3 (x : Fin 3 → Bool) : Bool :=
-  xor (xor (x ⟨0, by decide⟩) (x ⟨1, by decide⟩)) (x ⟨2, by decide⟩)
-
-def notParity3 (x : Fin 3 → Bool) : Bool :=
-  !(parity3 x)
-
-/-- Markov Separation Lower Bound: `~PARITY_3` CANNOT be computed by any 1-NOT circuit of any size. -/
-theorem notParity3_requires_two_nots :
-    ∀ c : Not1Circuit 3, ∃ z : Fin 3 → Bool, c.eval z ≠ notParity3 z := by
-  intro c
-  let x0 : Fin 3 → Bool := fun _ => false
-  let x1 : Fin 3 → Bool := fun i => decide (i.val < 1)
-  let x2 : Fin 3 → Bool := fun i => decide (i.val < 2)
-  let x3 : Fin 3 → Bool := fun _ => true
-  have h01 : vecLe x0 x1 := fun i h => by simp [x0] at h
-  have h12 : vecLe x1 x2 := by
-    intro i hi
-    match i with
-    | ⟨0, _⟩ | ⟨1, _⟩ | ⟨2, _⟩ => simp_all [x1, x2]
-  have h23 : vecLe x2 x3 := fun _ _ => rfl
-  have hno := not1_no_two_drops c x0 x1 x2 x3 h01 h12 h23
-  by_cases e0 : c.eval x0 = notParity3 x0
-  · by_cases e1 : c.eval x1 = notParity3 x1
-    · by_cases e2 : c.eval x2 = notParity3 x2
-      · by_cases e3 : c.eval x3 = notParity3 x3
-        · exfalso
-          exact hno ⟨e0.trans rfl, e1.trans rfl, e2.trans rfl, e3.trans rfl⟩
-        · exact ⟨x3, e3⟩
-      · exact ⟨x2, e2⟩
-    · exact ⟨x1, e1⟩
-  · exact ⟨x0, e0⟩
-
-def maj3Mon : MonCircuit 3 :=
-  let a := MonCircuit.input ⟨0, by decide⟩
-  let b := MonCircuit.input ⟨1, by decide⟩
-  let c := MonCircuit.input ⟨2, by decide⟩
-  .or (.or (.and a b) (.and a c)) (.and b c)
-
-def parity3Not1 : Not1Circuit 3 where
-  invSub := maj3Mon
-  outer :=
-    let a := MonCircuit.input ⟨0, by decide⟩
-    let b := MonCircuit.input ⟨1, by decide⟩
-    let c := MonCircuit.input ⟨2, by decide⟩
-    let notMaj := MonCircuit.input ⟨3, by decide⟩
-    let all3 := .and a (.and b c)
-    let any1 := .or a (.or b c)
-    .or all3 (.and any1 notMaj)
-
-/-- Sharp Contrast: unlike `~PARITY_3`, `PARITY_3` IS computable with literally ONE NOT gate. -/
-theorem parity3_has_one_not_circuit :
-    ∀ x : Fin 3 → Bool, parity3Not1.eval x = parity3 x := by
-  intro x
-  have hx : ∀ b0 b1 b2 : Bool,
-      x ⟨0, by decide⟩ = b0 → x ⟨1, by decide⟩ = b1 → x ⟨2, by decide⟩ = b2 →
-      parity3Not1.eval x = parity3 x := by
-    intro b0 b1 b2 hb0 hb1 hb2
-    have hfun : x = (fun i : Fin 3 => match i.val with | 0 => b0 | 1 => b1 | _ => b2) := by
-      funext i
-      match i with
-      | ⟨0, _⟩ => exact hb0
-      | ⟨1, _⟩ => exact hb1
-      | ⟨2, _⟩ => exact hb2
-    rw [hfun]
-    cases b0 <;> cases b1 <;> cases b2 <;> rfl
-  cases h0 : x ⟨0, by decide⟩ <;> cases h1 : x ⟨1, by decide⟩ <;> cases h2 : x ⟨2, by decide⟩
-  all_goals exact hx _ _ _ h0 h1 h2
-
-def notParity5 (x0 x1 x2 x3 x4 : Bool) : Bool :=
-  !(xor (xor (xor (xor x0 x1) x2) x3) x4)
-
-/-- Markov `n = 5` alternation saturation: `~PARITY_5` exhibits 3 `true -> false` drops (`2^2 - 1`)
-    along the 6-point monotone chain `00000 < 00001 < 00011 < 00111 < 01111 < 11111`. -/
-theorem notParity5_three_drops :
-    notParity5 false false false false false = true ∧
-    notParity5 true  false false false false = false ∧
-    notParity5 true  true  false false false = true ∧
-    notParity5 true  true  true  false false = false ∧
-    notParity5 true  true  true  true  false = true ∧
-    notParity5 true  true  true  true  true  = false := by
   decide
 
 

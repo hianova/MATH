@@ -1368,43 +1368,22 @@ int math_classify_frontier(uint32_t problem_id, math_frontier_res_t *out) {
 [redacted historical line]
 [redacted historical line]
 [redacted historical line]
-        MATH_TIER_TEXTBOOK,    MATH_TIER_TEXTBOOK,    MATH_TIER_TEXTBOOK,    MATH_TIER_TEXTBOOK,
         MATH_TIER_MILLENNIUM,  MATH_TIER_MILLENNIUM,  MATH_TIER_MILLENNIUM,  MATH_TIER_MILLENNIUM,
-        MATH_TIER_MILLENNIUM,  MATH_TIER_NUMBERPHILE, MATH_TIER_NUMBERPHILE, MATH_TIER_NUMBERPHILE,
-        MATH_TIER_NUMBERPHILE,
+        MATH_TIER_NUMBERPHILE, MATH_TIER_NUMBERPHILE, MATH_TIER_NUMBERPHILE,
     };
     static const char *const k_syms[MATH_FRONTIER_COUNT] = {
-        "N = pq",        "y^2 = x^3 + 7", "SAT in P",  "H^-1(y)",    "E_k(m)",
-        "As + e",        "mG + e",        "f[1600]",   "x <<< 16",   "e(P, Q)",
-        "E -> E'",       "U^T Q U",       "2^{o(n)}",  "n^omega",    "max c^T x",
-        "x_i - x_j ≡ c", "zeta(s) = 0",   "div u = 0", "Delta > 0",  "H^{p,p}",
-        "L(E, 1)",       "perm != det",   "3n + 1",    "2n = p + q", "p, p + 2",
+        "N = pq",  "y^2 = x^3 + 7", "H^-1(y)",    "E_k(m)",    "As + e",
+        "mG + e",  "f[1600]",       "x <<< 16",   "e(P, Q)",   "E -> E'",
+        "U^T Q U", "zeta(s) = 0",   "div u = 0",  "Delta > 0", "H^{p,p}",
+        "L(E, 1)", "3n + 1",        "2n = p + q", "p, p + 2",
     };
     static const char *const k_names[MATH_FRONTIER_COUNT] = {
-        "RSA Factoring",
-        "Elliptic Curve ECDLP",
-        "P vs NP",
-        "SHA-256 Preimage",
-        "AES Block Cipher",
-        "Lattice LWE",
-        "Code-Based mG+e",
+        "RSA Factoring",    "Elliptic Curve ECDLP", "SHA-256 Preimage",
+        "AES Block Cipher", "Lattice LWE",          "Code-Based mG+e",
 [redacted historical line]
-        "ChaCha20 ARX",
-        "Bilinear Pairings",
-        "Isogenies",
 [redacted historical line]
-        "ETH",
-        "Matrix Mult omega",
-        "Smale 9th LP",
-        "Unique Games",
-        "Riemann Hypothesis",
-        "Navier-Stokes",
-        "Yang-Mills",
-        "Hodge Conjecture",
-        "BSD Conjecture",
-        "VP vs VNP",
-        "Collatz Conjecture",
-        "Goldbach Conjecture",
+        "Navier-Stokes",    "Yang-Mills",           "Hodge Conjecture",
+        "BSD Conjecture",   "Collatz Conjecture",   "Goldbach Conjecture",
         "Twin Primes",
     };
     out->problem_id = problem_id;
@@ -1457,17 +1436,8 @@ int math_quadform_congruence_check(uint32_t n, const int64_t *q, const int64_t *
 }
 
 /* ============================================================================
- * 10. Pillar 15: GF(2) MC Circuits, n<=6 FWHT, Gowers U^3 & F_3^n Cap-Sets
+ * 10. n<=6 FWHT, Algebraic Degree & F_3^n Cap-Sets
  * ============================================================================ */
-
-static uint32_t pop_parity_u32(uint32_t v) {
-    uint32_t p = UINT32_C(0);
-    while (v != UINT32_C(0)) {
-        p ^= (v & UINT32_C(1));
-        v >>= 1U;
-    }
-    return p;
-}
 
 static uint32_t popcount_u32(uint32_t v) {
     uint32_t c = UINT32_C(0);
@@ -1526,253 +1496,6 @@ uint32_t math_alg_deg_u64(uint32_t n, uint64_t tt) {
         }
     }
     return best;
-}
-
-static int mc_circuit_is_well_formed(const math_mc_circuit_t *c) {
-    if (c == NULL || c->num_inputs == 0U || c->num_inputs > 6U ||
-        c->num_gates > MATH_MC_MAX_GATES) {
-        return 0;
-    }
-    uint32_t total_wires = c->num_inputs + UINT32_C(1) + c->num_gates;
-    if (total_wires >= 31U) {
-        return 0;
-    }
-    for (uint32_t j = 0U; j < c->num_gates; j++) {
-        uint32_t idx = c->num_inputs + UINT32_C(1) + j;
-        uint32_t lim = UINT32_C(1) << idx;
-        if (c->gates[j].lhs_mask >= lim || c->gates[j].rhs_mask >= lim) {
-            return 0;
-        }
-    }
-    if (c->out_mask >= (UINT32_C(1) << total_wires)) {
-        return 0;
-    }
-    return 1;
-}
-
-int math_mc_eval_circuit(const math_mc_circuit_t *c, uint32_t x, uint32_t *bit_out) {
-    if (bit_out == NULL || mc_circuit_is_well_formed(c) == 0) {
-        return -1;
-    }
-    uint32_t in_mask = (UINT32_C(1) << c->num_inputs) - UINT32_C(1);
-    uint32_t wires = UINT32_C(1) | ((x & in_mask) << 1U);
-    for (uint32_t j = 0U; j < c->num_gates; j++) {
-        uint32_t idx = c->num_inputs + UINT32_C(1) + j;
-        uint32_t lhs = pop_parity_u32(wires & c->gates[j].lhs_mask);
-        uint32_t rhs = pop_parity_u32(wires & c->gates[j].rhs_mask);
-        if (lhs != UINT32_C(0) && rhs != UINT32_C(0)) {
-            wires |= (UINT32_C(1) << idx);
-        }
-    }
-    *bit_out = pop_parity_u32(wires & c->out_mask);
-    return 0;
-}
-
-int math_mc_circuit_matches_tt(const math_mc_circuit_t *c, uint64_t tt, uint32_t *match_out) {
-    if (match_out == NULL || mc_circuit_is_well_formed(c) == 0) {
-        return -1;
-    }
-    uint32_t len = UINT32_C(1) << c->num_inputs;
-    for (uint32_t x = 0U; x < len; x++) {
-        uint32_t got = 0U;
-        if (math_mc_eval_circuit(c, x, &got) != 0) {
-            return -1;
-        }
-        uint32_t exp_bit = (uint32_t)((tt >> x) & UINT64_C(1));
-        if (got != exp_bit) {
-            *match_out = 0U;
-            return 0;
-        }
-    }
-    *match_out = 1U;
-    return 0;
-}
-
-int math_preset_bent6(uint32_t class_id, uint64_t *tt_out, math_mc_circuit_t *circ_out) {
-    if (tt_out == NULL || circ_out == NULL || class_id >= MATH_BENT6_COUNT) {
-        return -1;
-    }
-    static const uint64_t k_tt[MATH_BENT6_COUNT] = {
-        UINT64_C(0x8777788878887888),
-        UINT64_C(0x16bcda70e64c2a80),
-        UINT64_C(0xad346ec461f8a208),
-        UINT64_C(0x2a4ce9bc1970da80),
-    };
-    static const math_mc_circuit_t k_circ[MATH_BENT6_COUNT] = {
-        {6U, 3U, 898U, 0U, {{38U, 80U}, {40U, 66U}, {46U, 82U}}},
-        {6U, 4U, 1412U, 0U, {{8U, 118U}, {10U, 52U}, {12U, 310U}, {6U, 784U}}},
-        {6U, 4U, 1666U, 0U, {{2U, 44U}, {22U, 36U}, {4U, 456U}, {30U, 38U}}},
-        {6U, 5U, 2954U, 0U, {{8U, 16U}, {8U, 52U}, {10U, 18U}, {16U, 42U}, {156U, 1610U}}},
-    };
-    *tt_out = k_tt[class_id];
-    *circ_out = k_circ[class_id];
-    return 0;
-}
-
-int math_check_bent6_class(uint32_t class_id, math_bent6_res_t *out) {
-    if (out == NULL || class_id >= MATH_BENT6_COUNT) {
-        return -1;
-    }
-    math_memzero(out, sizeof(*out));
-    uint64_t tt = UINT64_C(0);
-    math_mc_circuit_t circ;
-    if (math_preset_bent6(class_id, &tt, &circ) != 0) {
-        return -1;
-    }
-    int32_t max_abs = 0;
-    uint64_t pars = UINT64_C(0);
-    uint64_t u2 = UINT64_C(0);
-    if (math_fwht_u64_tt(6U, tt, out->walsh, &max_abs, &pars, &u2) != 0) {
-        return -1;
-    }
-    uint32_t flat = 1U;
-    for (uint32_t a = 0U; a < 64U; a++) {
-        int32_t w = out->walsh[a];
-        uint32_t uav = (w < 0) ? (UINT32_C(0) - (uint32_t)w) : (uint32_t)w;
-        if (uav != UINT32_C(8)) {
-            flat = 0U;
-        }
-    }
-    uint32_t circ_ok = 0U;
-    if (math_mc_circuit_matches_tt(&circ, tt, &circ_ok) != 0) {
-        return -1;
-    }
-    out->class_id = class_id;
-    out->is_bent = (flat != 0U && max_abs == 8 && pars == UINT64_C(4096)) ? 1U : 0U;
-    out->mc_gates = circ.num_gates;
-    out->circuit_ok = circ_ok;
-    out->nonlinearity = UINT32_C(32) - ((uint32_t)max_abs >> 1U);
-    out->alg_deg = math_alg_deg_u64(6U, tt);
-    out->tt = tt;
-    out->parseval_sum = pars;
-    out->u2_sum = u2;
-    return 0;
-}
-
-int math_gowers_u3_u64(uint32_t n, uint32_t tt, uint64_t *u2_out, uint64_t *u3_out,
-                       uint64_t *u3_num_out) {
-    if (n > 5U) {
-        return -1;
-    }
-    int32_t w[32];
-    uint64_t u2 = UINT64_C(0);
-    if (flow_fwht_u64_tt(n, (uint64_t)tt, w, NULL, NULL, &u2) != 0) {
-        return -1;
-    }
-    uint32_t len = UINT32_C(1) << n;
-    uint64_t u3 = UINT64_C(0);
-    for (uint32_t h = 0U; h < len; h++) {
-        uint64_t deriv_tt = UINT64_C(0);
-        for (uint32_t x = 0U; x < len; x++) {
-            uint64_t bit_x = ((uint64_t)tt >> x) & UINT64_C(1);
-            uint64_t bit_xh = ((uint64_t)tt >> (x ^ h)) & UINT64_C(1);
-            if ((bit_x ^ bit_xh) != UINT64_C(0)) {
-                deriv_tt |= (UINT64_C(1) << x);
-            }
-        }
-        uint64_t hu2 = UINT64_C(0);
-        if (flow_fwht_u64_tt(n, deriv_tt, w, NULL, NULL, &hu2) != 0) {
-            return -1;
-        }
-        u3 += hu2;
-    }
-    if (u2_out != NULL) {
-        *u2_out = u2;
-    }
-    if (u3_out != NULL) {
-        *u3_out = u3;
-    }
-    if (u3_num_out != NULL) {
-        *u3_num_out = u3 >> n;
-    }
-    return 0;
-}
-
-int math_check_u3_blind_spot_pair(uint32_t pair_id, math_u3_blind_spot_res_t *out) {
-    if (out == NULL || pair_id >= MATH_U3_PAIR_COUNT) {
-        return -1;
-    }
-    math_memzero(out, sizeof(*out));
-    static const uint32_t k_tt[MATH_U3_PAIR_COUNT][2] = {
-        {UINT32_C(0x0003996c), UINT32_C(0x00cacaa0)},
-        {UINT32_C(0xf8887000), UINT32_C(0x62e240c0)},
-    };
-    static const math_mc_circuit_t k_circ[MATH_U3_PAIR_COUNT][2] = {
-        {
-            {5U, 3U, 316U, 0U, {{22U, 32U}, {98U, 16U}, {136U, 106U}}},
-            {5U, 4U, 688U, 0U, {{56U, 38U}, {8U, 116U}, {78U, 152U}, {56U, 314U}}},
-        },
-        {
-            {5U, 3U, 320U, 0U, {{8U, 16U}, {6U, 98U}, {96U, 132U}}},
-            {5U, 4U, 710U, 0U, {{2U, 20U}, {50U, 70U}, {122U, 138U}, {182U, 262U}}},
-        },
-    };
-
-    uint32_t tt1 = k_tt[pair_id][0];
-    uint32_t tt2 = k_tt[pair_id][1];
-    int32_t w1[32], w2[32];
-    int32_t max1 = 0, max2 = 0;
-    if (math_fwht_u64_tt(5U, (uint64_t)tt1, w1, &max1, NULL, NULL) != 0 ||
-        math_fwht_u64_tt(5U, (uint64_t)tt2, w2, &max2, NULL, NULL) != 0) {
-        return -1;
-    }
-    uint32_t hist1[9] = {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
-    uint32_t hist2[9] = {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
-    for (uint32_t a = 0U; a < 32U; a++) {
-        uint32_t a1 = (w1[a] < 0) ? (UINT32_C(0) - (uint32_t)w1[a]) : (uint32_t)w1[a];
-        uint32_t a2 = (w2[a] < 0) ? (UINT32_C(0) - (uint32_t)w2[a]) : (uint32_t)w2[a];
-        uint32_t b1 = a1 >> 2U;
-        uint32_t b2 = a2 >> 2U;
-        if ((a1 & UINT32_C(3)) != 0U || b1 > 8U || (a2 & UINT32_C(3)) != 0U || b2 > 8U) {
-            return -1;
-        }
-        hist1[b1]++;
-        hist2[b2]++;
-    }
-    uint32_t spec_eq = 1U;
-    for (uint32_t i = 0U; i <= 8U; i++) {
-        if (hist1[i] != hist2[i]) {
-            spec_eq = 0U;
-        }
-    }
-
-    uint32_t c1_ok = 0U, c2_ok = 0U;
-    if (math_mc_circuit_matches_tt(&k_circ[pair_id][0], (uint64_t)tt1, &c1_ok) != 0 ||
-        math_mc_circuit_matches_tt(&k_circ[pair_id][1], (uint64_t)tt2, &c2_ok) != 0) {
-        return -1;
-    }
-
-    uint64_t u2_1 = 0U, u3_1 = 0U, unum_1 = 0U;
-    uint64_t u2_2 = 0U, u3_2 = 0U, unum_2 = 0U;
-    if (math_gowers_u3_u64(5U, tt1, &u2_1, &u3_1, &unum_1) != 0 ||
-        math_gowers_u3_u64(5U, tt2, &u2_2, &u3_2, &unum_2) != 0) {
-        return -1;
-    }
-
-    out->pair_id = pair_id;
-    out->tt1 = tt1;
-    out->tt2 = tt2;
-    out->deg1 = math_alg_deg_u64(5U, (uint64_t)tt1);
-    out->deg2 = math_alg_deg_u64(5U, (uint64_t)tt2);
-    out->nl1 = UINT32_C(16) - ((uint32_t)max1 >> 1U);
-    out->nl2 = UINT32_C(16) - ((uint32_t)max2 >> 1U);
-    out->mc1 = k_circ[pair_id][0].num_gates;
-    out->mc2 = k_circ[pair_id][1].num_gates;
-    out->circuit1_ok = c1_ok;
-    out->circuit2_ok = c2_ok;
-    out->spectrum_match = spec_eq;
-    out->u2_1 = u2_1;
-    out->u2_2 = u2_2;
-    out->u3_1 = u3_1;
-    out->u3_2 = u3_2;
-    out->u3_num1 = unum_1;
-    out->u3_num2 = unum_2;
-    out->blind_spot_verified = (tt1 != tt2 && out->deg1 == out->deg2 && out->nl1 == out->nl2 &&
-                                spec_eq != 0U && u2_1 == u2_2 && u3_1 == u3_2 && unum_1 == unum_2 &&
-                                out->mc1 < out->mc2 && c1_ok != 0U && c2_ok != 0U)
-                                   ? 1U
-                                   : 0U;
-    return 0;
 }
 
 static uint32_t capset_neg_sum3(uint32_t n, uint32_t x, uint32_t y) {

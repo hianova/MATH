@@ -206,4 +206,94 @@ theorem bezout_coprime_witness_sound (a b u v d : Int)
         omega
   omega
 
+/-- Exact finite integer sum `sum_{i=0}^{n-1} f(i)` over `Fin n`. -/
+def sumFin : {n : Nat} → (Fin n → Int) → Int
+  | 0, _ => 0
+  | _ + 1, f => f ⟨0, Nat.zero_lt_succ _⟩ + sumFin (fun i => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
+
+/-- Exact integer inner product `sum_{i=0}^{n-1} u(i) * v(i)`. -/
+def dotInt {n : Nat} (u v : Fin n → Int) : Int :=
+  sumFin (fun i => u i * v i)
+
+/-- Sum of nonnegative terms is nonnegative. -/
+theorem sumFin_nonneg : ∀ {n : Nat} (f : Fin n → Int), (∀ i, 0 ≤ f i) → 0 ≤ sumFin f
+  | 0, _, _ => Int.le_refl 0
+  | m + 1, f, hf => by
+    unfold sumFin
+    have h0 : 0 ≤ f ⟨0, Nat.zero_lt_succ m⟩ := hf _
+    have hr := sumFin_nonneg (fun i => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) (fun i => hf _)
+    omega
+
+/-- Pointwise dominance `f <= g` lifts to `sumFin f <= sumFin g`. -/
+theorem sumFin_le_sumFin : ∀ {n : Nat} (f g : Fin n → Int), (∀ i, f i ≤ g i) → sumFin f ≤ sumFin g
+  | 0, _, _, _ => Int.le_refl 0
+  | m + 1, f, g, hfg => by
+    unfold sumFin
+    have h0 := hfg ⟨0, Nat.zero_lt_succ m⟩
+    have hr := sumFin_le_sumFin
+      (fun i => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
+      (fun i => g ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
+      (fun i => hfg _)
+    omega
+
+/-- Additivity of `sumFin`. -/
+theorem sumFin_add : ∀ {n : Nat} (f g : Fin n → Int),
+    sumFin (fun i => f i + g i) = sumFin f + sumFin g
+  | 0, _, _ => rfl
+  | _ + 1, f, g => by
+    unfold sumFin
+    dsimp only
+    rw [sumFin_add (fun i => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
+      (fun i => g ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)]
+    omega
+
+/-- Left scalar linearity of `sumFin`. -/
+theorem sumFin_mul_left : ∀ {n : Nat} (a : Int) (f : Fin n → Int),
+    sumFin (fun i => a * f i) = a * sumFin f
+  | 0, a, _ => (Int.mul_zero a).symm
+  | _ + 1, a, f => by
+    unfold sumFin
+    rw [sumFin_mul_left a (fun i => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩), Int.mul_add]
+
+/-- Right scalar linearity of `sumFin`. -/
+theorem sumFin_mul_right : ∀ {n : Nat} (f : Fin n → Int) (b : Int),
+    sumFin (fun i => f i * b) = sumFin f * b
+  | 0, _, b => (Int.zero_mul b).symm
+  | _ + 1, f, b => by
+    unfold sumFin
+    rw [sumFin_mul_right (fun i => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) b, Int.add_mul]
+
+private theorem sumFin_zero : ∀ {n : Nat}, sumFin (fun _ : Fin n => (0 : Int)) = 0
+  | 0 => rfl
+  | _ + 1 => by
+    unfold sumFin
+    dsimp only
+    rw [sumFin_zero]
+    omega
+
+/-- Fubini sum interchange over `Fin m × Fin n` (`sum_i sum_j F i j = sum_j sum_i F i j`). -/
+theorem sumFin_swap : ∀ {m n : Nat} (F : Fin m → Fin n → Int),
+    sumFin (fun i => sumFin (fun j => F i j)) = sumFin (fun j => sumFin (fun i => F i j))
+  | 0, _, _ => by
+    change 0 = sumFin (fun _ => 0)
+    exact sumFin_zero.symm
+  | _, 0, _ => by
+    change sumFin (fun _ => 0) = 0
+    exact sumFin_zero
+  | _ + 1, _ + 1, F => by
+    change (F ⟨0, Nat.zero_lt_succ _⟩ ⟨0, Nat.zero_lt_succ _⟩ +
+        sumFin (fun j => F ⟨0, Nat.zero_lt_succ _⟩ ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩)) +
+        sumFin (fun i =>
+          F ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ ⟨0, Nat.zero_lt_succ _⟩ +
+          sumFin (fun j => F ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩)) =
+      (F ⟨0, Nat.zero_lt_succ _⟩ ⟨0, Nat.zero_lt_succ _⟩ +
+        sumFin (fun i => F ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ ⟨0, Nat.zero_lt_succ _⟩)) +
+        sumFin (fun j =>
+          F ⟨0, Nat.zero_lt_succ _⟩ ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩ +
+          sumFin (fun i => F ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩))
+    rw [sumFin_add, sumFin_add]
+    rw [sumFin_swap (fun i j =>
+      F ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩)]
+    omega
+
 end Math.Algebra

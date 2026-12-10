@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# MATH v1.6.0 — Atlas of Classification & Complexity Boundaries (Lean 4 + Ring-0 C17)
+# MATH v1.6.0 — Atlas of Mathematical Classification & Combinatorics (Lean 4 + Ring-0 C17)
 
 FLOW_DIR ?= ../FLOW
 INFO_DIR ?= ../INFO
@@ -35,16 +35,11 @@ OLEANS := \
 	build/lean/Math/Manifold.olean \
 	build/lean/Math/Knot3D.olean \
 	build/lean/Math/LieAlgebra.olean \
-	build/lean/Math/Complexity.olean \
-	build/lean/Math/ProofComplexity.olean \
 	build/lean/Math/Combinatorics.olean \
 [redacted historical line]
-	build/lean/Math/ComplexityFrontiers.olean \
 	build/lean/Math/MillenniumAndPrimes.olean \
 	build/lean/Math/FiniteForm.olean \
 	build/lean/Math/AdditiveSpectrum.olean \
-	build/lean/Math/BooleanComplexity.olean \
-	build/lean/Math/SboxComplexity.olean \
 	build/lean/Math/ExtremalWitnesses.olean \
 	build/lean/Math/RadoInfiniteCert.olean \
 	build/lean/Math/FrontierWitnessCert.olean \
@@ -90,15 +85,7 @@ build/lean/Math/LieAlgebra.olean: Math/LieAlgebra.lean build/lean/Math/Lattice.o
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
-build/lean/Math/Complexity.olean: Math/Complexity.lean build/lean/Math/Algebra.olean build/lean/Math/Lattice.olean build/lean/Math/Homology.olean build/lean/Math/Manifold.olean build/lean/Math/Knot3D.olean build/lean/Math/LieAlgebra.olean
-	@mkdir -p build/lean/Math
-	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
-
-build/lean/Math/ProofComplexity.olean: Math/ProofComplexity.lean build/lean/Math/Complexity.olean
-	@mkdir -p build/lean/Math
-	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
-
-build/lean/Math/Combinatorics.olean: Math/Combinatorics.lean build/lean/Math/ProofComplexity.olean
+build/lean/Math/Combinatorics.olean: Math/Combinatorics.lean build/lean/Math/Algebra.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
@@ -110,23 +97,11 @@ build/lean/Math/Combinatorics.olean: Math/Combinatorics.lean build/lean/Math/Pro
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
-build/lean/Math/MillenniumAndPrimes.olean: Math/MillenniumAndPrimes.lean build/lean/Math/ComplexityFrontiers.olean
+build/lean/Math/FiniteForm.olean: Math/FiniteForm.lean build/lean/Math/LieAlgebra.olean build/lean/Math/Knot3D.olean build/lean/Math/MillenniumAndPrimes.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
-build/lean/Math/FiniteForm.olean: Math/FiniteForm.lean build/lean/Math/MillenniumAndPrimes.olean
-	@mkdir -p build/lean/Math
-	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
-
-build/lean/Math/AdditiveSpectrum.olean: Math/AdditiveSpectrum.lean build/lean/Math/MillenniumAndPrimes.olean
-	@mkdir -p build/lean/Math
-	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
-
-build/lean/Math/BooleanComplexity.olean: Math/BooleanComplexity.lean build/lean/Math/AdditiveSpectrum.olean
-	@mkdir -p build/lean/Math
-	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
-
-build/lean/Math/SboxComplexity.olean: Math/SboxComplexity.lean
+build/lean/Math/AdditiveSpectrum.olean: Math/AdditiveSpectrum.lean build/lean/Math/LieAlgebra.olean build/lean/Math/Knot3D.olean build/lean/Math/MillenniumAndPrimes.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
@@ -150,7 +125,7 @@ build/lean/Math/RamseyR3333Cert.olean: Math/RamseyR3333Cert.lean build/lean/Math
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -DwarningAsError=true -R . -o $@ $<
 
-build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/Ring0Core.olean build/lean/Math/ProofComplexity.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/BooleanComplexity.olean build/lean/Math/SboxComplexity.olean build/lean/Math/ExtremalWitnesses.olean build/lean/Math/RadoInfiniteCert.olean build/lean/Math/FrontierWitnessCert.olean build/lean/Math/Wave4RamseyCert.olean build/lean/Math/RamseyR3333Cert.olean
+build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/Ring0Core.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/ExtremalWitnesses.olean build/lean/Math/RadoInfiniteCert.olean build/lean/Math/FrontierWitnessCert.olean build/lean/Math/Wave4RamseyCert.olean build/lean/Math/RamseyR3333Cert.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
@@ -193,16 +168,11 @@ MATH_SUBMODS := \
 	Manifold \
 	Knot3D \
 	LieAlgebra \
-	Complexity \
-	ProofComplexity \
 	Combinatorics \
 [redacted historical line]
-	ComplexityFrontiers \
 	MillenniumAndPrimes \
 	FiniteForm \
 	AdditiveSpectrum \
-	BooleanComplexity \
-	SboxComplexity \
 	ExtremalWitnesses \
 	RadoInfiniteCert \
 	FrontierWitnessCert \
@@ -228,10 +198,10 @@ build/lean/Math.axioms.checked: $(MATH_CHECKS) $(SCHEMA_HDR)
 	@touch $@
 
 fast-lean: build/lean/Math.axioms.checked
-	@echo "[Gate 0 Incremental] PASS (0 sorry, 0 axioms, 24 modules leanchecked, schema bit-exact)"
+	@echo "[Gate 0 Incremental] PASS (0 sorry, 0 axioms, 19 modules leanchecked, schema bit-exact)"
 
 gate0: lean
-	@echo "[Gate 0] Lean 4 pure-Init 17-pillar tower, leanchecker & schema check"
+	@echo "[Gate 0] Lean 4 pure-Init 12-pillar tower, leanchecker & schema check"
 	@$(PYTHON) -c 'import re, sys, pathlib; \
 	bad = [str(p) for p in [*pathlib.Path("Math").glob("*.lean"), pathlib.Path("Math.lean")] if re.search(r"\b(sorry|axiom|sorryAx)\b", re.sub(r"/-.*?-/", " ", re.sub(r"--[^\n]*", " ", p.read_text(encoding="utf-8")), flags=re.S))]; \
 	assert not bad, f"Forbidden sorry/axiom in {bad}"'
@@ -239,7 +209,7 @@ gate0: lean
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) --run Math.lean emit-schema build/math_schema_abi.check.h
 	cmp -s $(SCHEMA_HDR) build/math_schema_abi.check.h
 	@rm -f build/math_schema_abi.check.h
-	@echo "[Gate 0] PASS (0 sorry, 0 axioms, 22 modules leanchecked, schema bit-exact)"
+	@echo "[Gate 0] PASS (0 sorry, 0 axioms, 19 modules leanchecked, schema bit-exact)"
 
 gate1: $(SCHEMA_HDR)
 	@echo "[Gate 1] clang-format & clang-tidy static analysis"
@@ -269,7 +239,7 @@ endif
 	@echo "[Gate 2] PASS (0 undefined symbols, 0 div/FP/SIMD/blr instructions)"
 
 gate3: $(MATH_BIN)
-	@echo "[Gate 3] Host C17 self-test suite (T1..T32)"
+	@echo "[Gate 3] Host C17 self-test suite (fails=0)"
 	./$(MATH_BIN) selftest
 
 gate4: $(MATH_BIN)
@@ -292,7 +262,7 @@ endif
 	@echo "[Gate 4] PASS"
 
 gate5: $(MATH_BIN) lean
-	@echo "[Gate 5] Independent Python exact oracle + 12x Lean certificate replay"
+	@echo "[Gate 5] Independent Python exact oracle + 11x Lean certificate replay"
 	$(PYTHON) oracles/verify_math_oracle.py
 
 gate7: $(MATH_BIN)
@@ -320,10 +290,6 @@ gate7: $(MATH_BIN)
 	./$(MATH_BIN) classify-frontier --id 16 --out-json build/replay2/rh.json >/dev/null
 	./$(MATH_BIN) check-walsh 0356 --out-json build/replay1/walsh.json >/dev/null
 	./$(MATH_BIN) check-walsh 0356 --out-json build/replay2/walsh.json >/dev/null
-	./$(MATH_BIN) check-bent6 --class c4 --out-json build/replay1/bent6.json >/dev/null
-	./$(MATH_BIN) check-bent6 --class c4 --out-json build/replay2/bent6.json >/dev/null
-	./$(MATH_BIN) check-u3-blindspot --pair 0 --out-json build/replay1/u3.json >/dev/null
-	./$(MATH_BIN) check-u3-blindspot --pair 0 --out-json build/replay2/u3.json >/dev/null
 	./$(MATH_BIN) check-capset --n 5 --out-json build/replay1/capset5.json >/dev/null
 	./$(MATH_BIN) check-capset --n 5 --out-json build/replay2/capset5.json >/dev/null
 	cmp -s build/replay1/selftest.txt build/replay2/selftest.txt
@@ -337,13 +303,11 @@ gate7: $(MATH_BIN)
 	cmp -s build/replay1/collatz.json build/replay2/collatz.json
 	cmp -s build/replay1/rh.json build/replay2/rh.json
 	cmp -s build/replay1/walsh.json build/replay2/walsh.json
-	cmp -s build/replay1/bent6.json build/replay2/bent6.json
-	cmp -s build/replay1/u3.json build/replay2/u3.json
 	cmp -s build/replay1/capset5.json build/replay2/capset5.json
 	@echo "[Gate 7] PASS (bit-exact deterministic replay verified)"
 
 verify-all: gate0 gate1 gate2 gate3 gate4 gate5 gate7
-	@echo "[MATH] ALL 8 VERIFICATION GATES PASSED."
+	@echo "[MATH] ALL 7 VERIFICATION GATES PASSED."
 
 verify: verify-all
 

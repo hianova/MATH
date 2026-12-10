@@ -820,12 +820,12 @@ def main() -> int:
         nt_tw = run_cli_json(["check-nt", "--mode", "twins", "--n", "100"], tdir / "nt_tw.json")
         assert nt_tw["twin_count"] == 8
 
-        tier_counts = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
-        for fid in range(25):
+        tier_counts = {1: 0, 2: 0, 3: 0, 5: 0, 6: 0}
+        for fid in range(19):
             fr = run_cli_json(["classify-frontier", "--id", str(fid)], tdir / f"fr_{fid}.json")
             assert fr["verified_witness"] == 1
             tier_counts[fr["tier"]] += 1
-        assert tier_counts == {1: 5, 2: 4, 3: 3, 4: 4, 5: 5, 6: 4}, tier_counts
+        assert tier_counts == {1: 4, 2: 4, 3: 3, 5: 5, 6: 3}, tier_counts
 
         # 8. Walsh-Hadamard (0x0356, 0x6996), packed MTH2 wire roundtrip & 11 Lean certs
         for hex_tt, tt_val in (("0356", 0x0356), ("6996", 0x6996)):
@@ -856,42 +856,8 @@ def main() -> int:
         ):
             verify_hunt_lean_cert(target, tdir, lean_search)
         verify_emit_cert_lean("walsh-bent-parseval", tdir, lean_search)
-        verify_emit_cert_lean("boolean-complexity", tdir, lean_search)
 
-        # 9. Pillar 15: Rothaus-Dillon n=6 Bent C1..C4, Gowers U^3 blind spots & F_3^n Cap-Sets
-        bent6_specs = {
-            "c1": (0x8777788878887888, 2, 3, [(38, 80), (40, 66), (46, 82)], 898),
-            "c2": (0x16BCDA70E64C2A80, 3, 4, [(8, 118), (10, 52), (12, 310), (6, 784)], 1412),
-            "c3": (0xAD346EC461F8A208, 3, 4, [(2, 44), (22, 36), (4, 456), (30, 38)], 1666),
-            "c4": (0x2A4CE9BC1970DA80, 3, 5, [(8, 16), (8, 52), (10, 18), (16, 42), (156, 1610)], 2954),
-        }
-        for cname, (tt, exp_deg, exp_mc, gates, out_mask) in bent6_specs.items():
-            w, max_abs, pars, u2 = walsh_n_exact(6, tt)
-            assert max_abs == 8 and all(abs(val) == 8 for val in w)
-            assert pars == 4096 and u2 == 262144
-            assert alg_deg_exact(6, tt) == exp_deg
-            assert all(eval_mc_circuit_exact(6, gates, out_mask, x) == ((tt >> x) & 1) for x in range(64))
-            got_b = run_cli_json(["check-bent6", "--class", cname], tdir / f"bent6_{cname}.json")
-            assert got_b["is_bent"] == 1 and got_b["circuit_ok"] == 1
-            assert got_b["alg_deg"] == exp_deg and got_b["mc_gates"] == exp_mc
-            assert got_b["nonlinearity"] == 28 and got_b["parseval_sum"] == 4096 and got_b["u2_sum"] == 262144
-
-        u3_pairs = [
-            (0x0003996C, [(22, 32), (98, 16), (136, 106)], 316, 0x00CACAA0, [(56, 38), (8, 116), (78, 152), (56, 314)], 688),
-            (0xF8887000, [(8, 16), (6, 98), (96, 132)], 320, 0x62E240C0, [(2, 20), (50, 70), (122, 138), (182, 262)], 710),
-        ]
-        for pid, (tt1, g1, o1, tt2, g2, o2) in enumerate(u3_pairs):
-            w1, m1, _, _ = walsh_n_exact(5, tt1)
-            w2, m2, _, _ = walsh_n_exact(5, tt2)
-            assert sorted(abs(v) for v in w1) == sorted(abs(v) for v in w2)
-            assert m1 == m2 == 12
-            assert alg_deg_exact(5, tt1) == alg_deg_exact(5, tt2) == 4
-            assert gowers_u3_exact(5, tt1) == gowers_u3_exact(5, tt2) == (102400, 7405568, 231424)
-            assert all(eval_mc_circuit_exact(5, g1, o1, x) == ((tt1 >> x) & 1) for x in range(32))
-            assert all(eval_mc_circuit_exact(5, g2, o2, x) == ((tt2 >> x) & 1) for x in range(32))
-            got_u = run_cli_json(["check-u3-blindspot", "--pair", str(pid)], tdir / f"u3_pair_{pid}.json")
-            assert got_u["blind_spot_verified"] == 1 and got_u["mc1"] == 3 and got_u["mc2"] == 4
-            assert got_u["u2_1"] == 102400 and got_u["u3_1"] == 7405568 and got_u["u3_num1"] == 231424
+        # 9. F_3^n Cap-Sets (zero-3AP checks)
 
         for dim_cs, exp_sz in ((3, 9), (4, 20), (5, 45)):
             got_cs = run_cli_json(["check-capset", "--n", str(dim_cs)], tdir / f"capset_{dim_cs}.json")
@@ -902,7 +868,7 @@ def main() -> int:
     print(
         "[Oracle] PASS | 8 lattices + 6 complexes + 24 dim/pi1 + 4 knots + 20 Lie Cartans + "
 [redacted historical line]
-        "Pillar 15(Bent6 C1..C4/Gowers U3/CapSet F3^3..5) + 12 Lean certs leanchecked (0 sorry, 0 axioms)"
+        "CapSet F3^3..5 + 11 Lean certs leanchecked (0 sorry, 0 axioms)"
     )
     return 0
 

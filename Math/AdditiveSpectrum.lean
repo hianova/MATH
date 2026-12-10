@@ -14,7 +14,7 @@
        - Concrete `n = 4` `Bent-1 (0x0356)` vs `PARITY_4 (0x6996)` spectral separation
     B. Additive Combinatorics (`Combinatorics x MillenniumAndPrimes`):
        - Finite integer sumset lower bound `|A + B| >= |A| + |B| - 1` for strictly increasing lists
-       - General `n`-dim integer Cauchy-Schwarz Inequality reusing `Math.ComplexityFrontiers.sumFin`
+       - General `n`-dim integer Cauchy-Schwarz Inequality reusing `Math.Algebra.sumFin`
        - Exact additive energy `E(A)` and `(|A|^2)^2 <= |A + A| * E(A)`
        - Concrete prime sumset / Goldbach additive energy witness
     C. `Knot3D x LieAlgebra` Quantum-Group Bridge:
@@ -23,6 +23,8 @@
          and Clebsch-Gordan `(q + q^{-1}) * [n]_q = [n+1]_q + [n-1]_q` recursion
        - Concrete trefoil chiral asymmetry & Jones/Seifert/Lie `A_1` bridge
 -/
+import Math.LieAlgebra
+import Math.Knot3D
 import Math.MillenniumAndPrimes
 
 namespace Math.AdditiveSpectrum
@@ -30,7 +32,6 @@ namespace Math.AdditiveSpectrum
 open Math.Algebra
 open Math.Knot3D
 open Math.LieAlgebra
-open Math.ComplexityFrontiers
 open Math.MillenniumAndPrimes
 
 /-! ## Section 0: Shared `sumFin` Helpers -/
