@@ -764,4 +764,779 @@ theorem knot3d_seifert_bridge (v : Seifert2) (x : Fin 2 → Int) :
     rw [h4, hbc]
   exact ⟨hSym.1, hSym.2.1 x, hSym.2.2 x, hDet⟩
 
+/-! ## 4. Overcomplete Superposition: Integer Welch Bound & Gerzon Equiangular Ceiling -/
+
+private theorem ff_sq_nonneg (x : Int) : 0 ≤ x * x := by
+  rcases Int.le_total 0 x with h | h
+  · exact Int.mul_nonneg h h
+  · have hn : 0 ≤ -x := Int.neg_nonneg_of_nonpos h
+    have hm : 0 ≤ (-x) * (-x) := Int.mul_nonneg hn hn
+    simpa [Int.neg_mul, Int.mul_neg, Int.neg_neg] using hm
+
+private theorem ff_sq_pos_of_ne_zero {x : Int} (hx : x ≠ 0) : 1 ≤ x * x := by
+  have hnn : 0 ≤ x * x := ff_sq_nonneg x
+  have hne : x * x ≠ 0 := fun h0 => by
+    rcases Int.mul_eq_zero.mp h0 with h | h <;> exact hx h
+  omega
+
+private theorem ff_sumFin_sq_ge_single :
+    ∀ {n : Nat} (k : Fin n) (f : Fin n → Int),
+      f k * f k ≤ sumFin (fun i => f i * f i)
+  | 0, k, _ => Fin.elim0 k
+  | m + 1, k, f => by
+    change f k * f k ≤
+      f ⟨0, Nat.zero_lt_succ m⟩ * f ⟨0, Nat.zero_lt_succ m⟩ +
+        sumFin (fun i : Fin m => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ *
+          f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
+    have hTailNonneg : 0 ≤ sumFin (fun i : Fin m =>
+        f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ * f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) :=
+      sumFin_nonneg _ (fun i => ff_sq_nonneg _)
+    have hHeadNonneg : 0 ≤ f ⟨0, Nat.zero_lt_succ m⟩ * f ⟨0, Nat.zero_lt_succ m⟩ :=
+      ff_sq_nonneg _
+    by_cases hk : k.val = 0
+    · have hk0 : k = ⟨0, Nat.zero_lt_succ m⟩ := Fin.ext hk
+      subst hk0
+      omega
+    · have hkpos : 0 < k.val := Nat.pos_of_ne_zero hk
+      let k' : Fin m := ⟨k.val - 1, by omega⟩
+      have ih := ff_sumFin_sq_ge_single k' (fun i : Fin m => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
+      have hkeq : (⟨k'.val + 1, Nat.succ_lt_succ k'.isLt⟩ : Fin (m + 1)) = k := by
+        apply Fin.ext
+        dsimp only [k']
+        omega
+      rw [hkeq] at ih
+      omega
+
+private theorem ff_sumFin_sub {n : Nat} (f g : Fin n → Int) :
+    sumFin (fun i => f i - g i) = sumFin f - sumFin g := by
+  have h : (fun i : Fin n => f i - g i) = (fun i => f i + (-1 : Int) * g i) := by
+    funext i
+    omega
+  rw [h, sumFin_add, sumFin_mul_left]
+  omega
+
+private theorem ff_sumFin_congr {n : Nat} {f g : Fin n → Int} (h : ∀ i, f i = g i) :
+    sumFin f = sumFin g := by
+  congr 1
+  funext i
+  exact h i
+
+private theorem ff_sumFin_sq_cauchy_schwarz :
+    ∀ {n : Nat} (x : Fin n → Int),
+      sumFin x * sumFin x ≤ (n : Int) * sumFin (fun i => x i * x i)
+  | 0, _ => by simp [sumFin]
+  | 1, x => by
+    change (x ⟨0, Nat.zero_lt_succ 0⟩ + 0) * (x ⟨0, Nat.zero_lt_succ 0⟩ + 0) ≤
+      (1 : Int) * (x ⟨0, Nat.zero_lt_succ 0⟩ * x ⟨0, Nat.zero_lt_succ 0⟩ + 0)
+    rw [Int.add_zero, Int.add_zero, Int.one_mul]
+    exact Int.le_refl _
+  | m + 2, x => by
+    let a : Int := x ⟨0, Nat.zero_lt_succ (m + 1)⟩
+    let xt : Fin (m + 1) → Int := fun i => x ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩
+    let S : Int := sumFin xt
+    let Q : Int := sumFin (fun i => xt i * xt i)
+    have ih : S * S ≤ ((m + 1 : Nat) : Int) * Q := ff_sumFin_sq_cauchy_schwarz xt
+    have hSX : sumFin x = a + S := rfl
+    have hQX : sumFin (fun i => x i * x i) = a * a + Q := rfl
+    let m1 : Int := ((m + 1 : Nat) : Int)
+    let m2 : Int := ((m + 2 : Nat) : Int)
+    have hm1_pos : (0 : Int) < m1 := by omega
+    have hm2_eq : m2 = m1 + 1 := by dsimp [m1, m2]; omega
+    have hdiff_id :
+        m1 * (m2 * (a * a + Q) - (a + S) * (a + S)) =
+          (m1 * a - S) * (m1 * a - S) + m2 * (m1 * Q - S * S) := by
+      rw [hm2_eq]
+      grind
+    have hsq : 0 ≤ (m1 * a - S) * (m1 * a - S) := ff_sq_nonneg _
+    have hih : S * S ≤ m1 * Q := ih
+    have hrem : 0 ≤ m2 * (m1 * Q - S * S) := Int.mul_nonneg (by omega) (by omega)
+    have hprod : 0 ≤ m1 * (m2 * (a * a + Q) - (a + S) * (a + S)) := by
+      rw [hdiff_id]
+      omega
+    have hnonneg : 0 ≤ m2 * (a * a + Q) - (a + S) * (a + S) := by
+      by_cases hneg : m2 * (a * a + Q) - (a + S) * (a + S) < 0
+      · have hlt : m1 * (m2 * (a * a + Q) - (a + S) * (a + S)) < 0 := by
+          have hp := Int.mul_pos hm1_pos (by omega : 0 < - (m2 * (a * a + Q) - (a + S) * (a + S)))
+          rw [Int.mul_neg] at hp
+          omega
+        omega
+      · omega
+    rw [hSX, hQX]
+    exact Int.sub_nonneg.mp hnonneg
+
+private theorem ff_sumFin_prod_sq_le_full {d : Nat} (F : Fin d → Fin d → Int) :
+    sumFin (fun a => F a a * F a a) ≤ sumFin (fun a => sumFin (fun b => F a b * F a b)) := by
+  apply sumFin_le_sumFin
+  intro a
+  exact ff_sumFin_sq_ge_single a (fun b => F a b)
+
+/-- Gram matrix `G_{i,j} = ⟨V_i, V_j⟩` for `M` integer vectors in `Z^d`. -/
+def gramMat {M d : Nat} (V : Fin M → Fin d → Int) (i j : Fin M) : Int :=
+  dotInt (V i) (V j)
+
+/-- Frame operator `F_{a,b} = ∑_{i=0}^{M-1} V_{i,a} V_{i,b}` in `Z^{d × d}`. -/
+def frameOp {M d : Nat} (V : Fin M → Fin d → Int) (a b : Fin d) : Int :=
+  sumFin (fun i => V i a * V i b)
+
+/-- Trace equality `Tr(F) = Tr(G)`. -/
+theorem frame_trace_eq_gram_trace {M d : Nat} (V : Fin M → Fin d → Int) :
+    sumFin (fun a => frameOp V a a) = sumFin (fun i => gramMat V i i) := by
+  unfold frameOp gramMat dotInt
+  exact (sumFin_swap (fun i a => V i a * V i a)).symm
+
+/-- Frobenius norm duality `∑_{i,j} ⟨V_i, V_j⟩^2 = ∑_{a,b} F_{a,b}^2`. -/
+theorem gram_frobenius_eq_frame_frobenius {M d : Nat} (V : Fin M → Fin d → Int) :
+    sumFin (fun i => sumFin (fun j => gramMat V i j * gramMat V i j)) =
+      sumFin (fun a => sumFin (fun b => frameOp V a b * frameOp V a b)) := by
+  have hLHS :
+      sumFin (fun i => sumFin (fun j => gramMat V i j * gramMat V i j)) =
+        sumFin (fun i => sumFin (fun j => sumFin (fun a => sumFin (fun b =>
+          (V i a * V j a) * (V i b * V j b))))) := by
+    apply ff_sumFin_congr; intro i
+    apply ff_sumFin_congr; intro j
+    unfold gramMat dotInt
+    rw [← sumFin_mul_right]
+    apply ff_sumFin_congr; intro a
+    rw [← sumFin_mul_left]
+  have hRHS :
+      sumFin (fun a => sumFin (fun b => frameOp V a b * frameOp V a b)) =
+        sumFin (fun a => sumFin (fun b => sumFin (fun i => sumFin (fun j =>
+          (V i a * V i b) * (V j a * V j b))))) := by
+    apply ff_sumFin_congr; intro a
+    apply ff_sumFin_congr; intro b
+    unfold frameOp
+    rw [← sumFin_mul_right]
+    apply ff_sumFin_congr; intro i
+    rw [← sumFin_mul_left]
+  rw [hLHS, hRHS]
+  have hPerm :
+      sumFin (fun i => sumFin (fun j => sumFin (fun a => sumFin (fun b =>
+        (V i a * V j a) * (V i b * V j b))))) =
+      sumFin (fun a => sumFin (fun b => sumFin (fun i => sumFin (fun j =>
+        (V i a * V j a) * (V i b * V j b))))) := by
+    have s1 :
+        sumFin (fun i => sumFin (fun j => sumFin (fun a => sumFin (fun b =>
+          (V i a * V j a) * (V i b * V j b))))) =
+        sumFin (fun i => sumFin (fun a => sumFin (fun j => sumFin (fun b =>
+          (V i a * V j a) * (V i b * V j b))))) := by
+      apply ff_sumFin_congr; intro i
+      exact sumFin_swap _
+    have s2 :
+        sumFin (fun i => sumFin (fun a => sumFin (fun j => sumFin (fun b =>
+          (V i a * V j a) * (V i b * V j b))))) =
+        sumFin (fun a => sumFin (fun i => sumFin (fun j => sumFin (fun b =>
+          (V i a * V j a) * (V i b * V j b))))) :=
+      sumFin_swap _
+    have s3 :
+        sumFin (fun a => sumFin (fun i => sumFin (fun j => sumFin (fun b =>
+          (V i a * V j a) * (V i b * V j b))))) =
+        sumFin (fun a => sumFin (fun i => sumFin (fun b => sumFin (fun j =>
+          (V i a * V j a) * (V i b * V j b))))) := by
+      apply ff_sumFin_congr; intro a
+      apply ff_sumFin_congr; intro i
+      exact sumFin_swap _
+    have s4 :
+        sumFin (fun a => sumFin (fun i => sumFin (fun b => sumFin (fun j =>
+          (V i a * V j a) * (V i b * V j b))))) =
+        sumFin (fun a => sumFin (fun b => sumFin (fun i => sumFin (fun j =>
+          (V i a * V j a) * (V i b * V j b))))) := by
+      apply ff_sumFin_congr; intro a
+      exact sumFin_swap _
+    exact s1.trans (s2.trans (s3.trans s4))
+  rw [hPerm]
+  apply ff_sumFin_congr; intro a
+  apply ff_sumFin_congr; intro b
+  apply ff_sumFin_congr; intro i
+  apply ff_sumFin_congr; intro j
+  simp only [Int.mul_assoc]
+  congr 1
+  rw [Int.mul_left_comm (V j a) (V i b) (V j b)]
+
+/-- 29. General Integer Welch Bound: `(∑_i ‖V_i‖^2)^2 ≤ d * ∑_{i,j} ⟨V_i, V_j⟩^2`. -/
+theorem welch_bound_general_int {M d : Nat} (V : Fin M → Fin d → Int) :
+    sumFin (fun i => gramMat V i i) * sumFin (fun i => gramMat V i i) ≤
+      (d : Int) * sumFin (fun i => sumFin (fun j => gramMat V i j * gramMat V i j)) := by
+  rw [← frame_trace_eq_gram_trace V]
+  have hCS := ff_sumFin_sq_cauchy_schwarz (fun a => frameOp V a a)
+  have hFrob := ff_sumFin_prod_sq_le_full (frameOp V)
+  have hMul : (d : Int) * sumFin (fun a => frameOp V a a * frameOp V a a) ≤
+      (d : Int) * sumFin (fun a => sumFin (fun b => frameOp V a b * frameOp V a b)) :=
+    Int.mul_le_mul_of_nonneg_left hFrob (Int.natCast_nonneg d)
+  rw [gram_frobenius_eq_frame_frobenius V]
+  exact Int.le_trans hCS hMul
+
+private theorem ff_sumFin_const_int {n : Nat} (c : Int) :
+    sumFin (fun _ : Fin n => c) = (n : Int) * c := by
+  induction n with
+  | zero => simp [sumFin]
+  | succ m ih =>
+    change c + sumFin (fun _ : Fin m => c) = ((m + 1 : Nat) : Int) * c
+    rw [ih]
+    have hs : ((m + 1 : Nat) : Int) = (m : Int) + 1 := by omega
+    rw [hs, Int.add_mul, Int.one_mul]
+    omega
+
+/-- 30. Equal-Norm Welch Cross-Correlation Floor: `(M - d) L^2 ≤ d (M - 1) muSq`. -/
+theorem welch_bound_equal_norm_int {M d : Nat} (hM : 0 < M)
+    (V : Fin M → Fin d → Int) (L muSq : Int)
+    (hNorm : ∀ i, gramMat V i i = L)
+    (hOff : ∀ i j, i ≠ j → gramMat V i j * gramMat V i j ≤ muSq) :
+    ((M : Int) - (d : Int)) * (L * L) ≤ (d : Int) * ((M : Int) - 1) * muSq := by
+  have hW := welch_bound_general_int V
+  have hTr : sumFin (fun i => gramMat V i i) = (M : Int) * L := by
+    rw [ff_sumFin_congr hNorm, ff_sumFin_const_int]
+  have hRowLe : ∀ i : Fin M,
+      sumFin (fun j => gramMat V i j * gramMat V i j) ≤ L * L + ((M : Int) - 1) * muSq := by
+    intro i
+    have hSplit :
+        sumFin (fun j => gramMat V i j * gramMat V i j) =
+          L * L + sumFin (fun j => if i = j then 0 else gramMat V i j * gramMat V i j) := by
+      have hFn : (fun j : Fin M => gramMat V i j * gramMat V i j) =
+          (fun j : Fin M =>
+            (if j = i then L * L else 0) +
+            (if i = j then 0 else gramMat V i j * gramMat V i j)) := by
+        funext j
+        by_cases hij : i = j
+        · subst hij; simp [hNorm i]
+        · have hji : j ≠ i := fun h => hij h.symm
+          simp [hij, hji]
+      rw [hFn, sumFin_add]
+      have hSing := sumFin_single i (fun j : Fin M => if j = i then L * L else 0) (fun j hj => by
+        simp [hj])
+      simp only [↓reduceIte] at hSing
+      rw [hSing]
+    have hOffLe :
+        sumFin (fun j => if i = j then 0 else gramMat V i j * gramMat V i j) ≤
+          sumFin (fun j => if i = j then 0 else muSq) := by
+      apply sumFin_le_sumFin
+      intro j
+      by_cases hij : i = j
+      · simp [hij]
+      · simp [hij, hOff i j hij]
+    have hConstOff :
+        sumFin (fun j : Fin M => if i = j then 0 else muSq) = ((M : Int) - 1) * muSq := by
+      have hFn : (fun j : Fin M => if i = j then 0 else muSq) =
+          (fun j : Fin M => muSq + (if j = i then -muSq else 0)) := by
+        funext j
+        by_cases hij : i = j
+        · subst hij; simp only [↓reduceIte]; omega
+        · have hji : j ≠ i := fun h => hij h.symm
+          simp [hij, hji]
+      rw [hFn, sumFin_add, ff_sumFin_const_int]
+      have hSing := sumFin_single i (fun j : Fin M => if j = i then -muSq else 0) (fun j hj => by
+        simp [hj])
+      simp only [↓reduceIte] at hSing
+      rw [hSing]
+      have hm1 : ((M : Int) - 1) * muSq = (M : Int) * muSq - muSq := by
+        rw [Int.sub_mul, Int.one_mul]
+      rw [hm1]
+      omega
+    omega
+  have hTotLe :
+      sumFin (fun i => sumFin (fun j => gramMat V i j * gramMat V i j)) ≤
+        (M : Int) * (L * L + ((M : Int) - 1) * muSq) := by
+    have h1 := sumFin_le_sumFin
+      (fun i => sumFin (fun j => gramMat V i j * gramMat V i j))
+      (fun _ : Fin M => L * L + ((M : Int) - 1) * muSq)
+      hRowLe
+    rw [ff_sumFin_const_int] at h1
+    exact h1
+  have hd0 : (0 : Int) ≤ (d : Int) := Int.natCast_nonneg d
+  have hRHS := Int.mul_le_mul_of_nonneg_left hTotLe hd0
+  rw [hTr] at hW
+  have hCombined := Int.le_trans hW hRHS
+  have hM0 : (0 : Int) < (M : Int) := Int.natCast_pos.mpr hM
+  have hLhsId : ((M : Int) * L) * ((M : Int) * L) = (M : Int) * ((M : Int) * (L * L)) := by
+    rw [Int.mul_assoc (M : Int) L ((M : Int) * L), Int.mul_left_comm L (M : Int) L,
+        ← Int.mul_assoc (M : Int) (M : Int) (L * L)]
+  have hRhsId :
+      (d : Int) * ((M : Int) * (L * L + ((M : Int) - 1) * muSq)) =
+        (M : Int) * ((d : Int) * (L * L) + (d : Int) * (((M : Int) - 1) * muSq)) := by
+    rw [Int.mul_left_comm (d : Int) (M : Int), Int.mul_add]
+  rw [hLhsId, hRhsId] at hCombined
+  have hDiv := Int.le_of_mul_le_mul_left hCombined hM0
+  have hRewr1 : ((M : Int) - (d : Int)) * (L * L) = (M : Int) * (L * L) - (d : Int) * (L * L) :=
+    Int.sub_mul (M : Int) (d : Int) (L * L)
+  have hRewr2 : (d : Int) * ((M : Int) - 1) * muSq = (d : Int) * (((M : Int) - 1) * muSq) :=
+    Int.mul_assoc (d : Int) ((M : Int) - 1) muSq
+  rw [hRewr1, hRewr2]
+  omega
+
+private def findNonzeroFin : ∀ {k : Nat} (_f : Fin k → Int), Option (Fin k)
+  | 0, _ => none
+  | m + 1, f =>
+    if f ⟨0, Nat.zero_lt_succ m⟩ ≠ 0 then some ⟨0, Nat.zero_lt_succ m⟩
+    else match findNonzeroFin (fun i : Fin m => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) with
+      | some j => some ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩
+      | none => none
+
+private theorem findNonzeroFin_spec :
+    ∀ {k : Nat} (f : Fin k → Int),
+      (∀ p, findNonzeroFin f = some p → f p ≠ 0) ∧
+      (findNonzeroFin f = none → ∀ i, f i = 0)
+  | 0, _ => ⟨(fun _ h => by cases h), (fun _ i => Fin.elim0 i)⟩
+  | m + 1, f => by
+    constructor
+    · intro p hp
+      unfold findNonzeroFin at hp
+      split at hp
+      · rename_i h0
+        cases hp
+        exact h0
+      · cases hrec : findNonzeroFin (fun i : Fin m => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) with
+        | none => simp [hrec] at hp
+        | some j =>
+          simp [hrec] at hp
+          subst hp
+          exact (findNonzeroFin_spec (fun i : Fin m => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)).1 j hrec
+    · intro hnone i
+      unfold findNonzeroFin at hnone
+      split at hnone
+      · cases hnone
+      · rename_i h0
+        cases hrec : findNonzeroFin (fun i : Fin m => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) with
+        | some j => simp [hrec] at hnone
+        | none =>
+          have hAll := (findNonzeroFin_spec (fun i : Fin m => f ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)).2 hrec
+          by_cases hi0 : i.val = 0
+          · have hi : i = ⟨0, Nat.zero_lt_succ m⟩ := Fin.ext hi0
+            rw [hi]
+            exact Classical.not_not.mp h0
+          · have hipos : 0 < i.val := Nat.pos_of_ne_zero hi0
+            let i' : Fin m := ⟨i.val - 1, by omega⟩
+            have hi_eq : (⟨i'.val + 1, Nat.succ_lt_succ i'.isLt⟩ : Fin (m + 1)) = i := by
+              apply Fin.ext; dsimp [i']; omega
+            have hi' := hAll i'
+            rw [hi_eq] at hi'
+            exact hi'
+
+private def skipIdx {m : Nat} (p : Fin (m + 1)) (j : Fin m) : Fin (m + 1) :=
+  if _h : j.val < p.val then ⟨j.val, by omega⟩ else ⟨j.val + 1, by omega⟩
+
+private theorem skipIdx_ne {m : Nat} (p : Fin (m + 1)) (j : Fin m) : skipIdx p j ≠ p := by
+  unfold skipIdx
+  split
+  · rename_i hlt; intro h; have := congrArg Fin.val h; dsimp at this; omega
+  · rename_i hge; intro h; have := congrArg Fin.val h; dsimp at this; omega
+
+private theorem skipIdx_inj {m : Nat} (p : Fin (m + 1)) {j1 j2 : Fin m}
+    (h : skipIdx p j1 = skipIdx p j2) : j1 = j2 := by
+  unfold skipIdx at h
+  split at h <;> split at h
+  · have hv := congrArg Fin.val h; dsimp at hv; exact Fin.ext hv
+  · have hv := congrArg Fin.val h; dsimp at hv; omega
+  · have hv := congrArg Fin.val h; dsimp at hv; omega
+  · have hv := congrArg Fin.val h; dsimp at hv; exact Fin.ext (by omega)
+
+private def invSkip {m : Nat} (p i : Fin (m + 1)) (hne : i ≠ p) : Fin m :=
+  have hvne : i.val ≠ p.val := fun h => hne (Fin.ext h)
+  if h : i.val < p.val then ⟨i.val, by omega⟩ else ⟨i.val - 1, by omega⟩
+
+private theorem invSkip_skipIdx {m : Nat} (p : Fin (m + 1)) (j : Fin m) :
+    invSkip p (skipIdx p j) (skipIdx_ne p j) = j := by
+  unfold invSkip skipIdx
+  split
+  · simp
+  · rename_i hge
+    have hge2 : ¬ (j.val + 1 < p.val) := by omega
+    simp [hge2]
+
+private theorem skipIdx_invSkip {m : Nat} (p i : Fin (m + 1)) (hne : i ≠ p) :
+    skipIdx p (invSkip p i hne) = i := by
+  have hvne : i.val ≠ p.val := fun h => hne (Fin.ext h)
+  unfold invSkip skipIdx
+  split
+  · simp
+  · rename_i hge
+    have hge2 : ¬ (i.val - 1 < p.val) := by omega
+    simp [hge2]
+    apply Fin.ext; dsimp; omega
+
+private theorem sumFin_skip_split :
+    ∀ {m : Nat} (p : Fin (m + 1)) (g : Fin (m + 1) → Int),
+      sumFin g = g p + sumFin (fun j : Fin m => g (skipIdx p j))
+  | 0, p, g => by
+    have hp : p = ⟨0, Nat.zero_lt_succ 0⟩ := Fin.ext (by omega)
+    subst hp
+    simp [sumFin]
+  | m + 1, p, g => by
+    have hSplit :
+        sumFin g =
+          sumFin (fun i : Fin (m + 2) => if i = p then g p else 0) +
+          sumFin (fun i : Fin (m + 2) => if i = p then 0 else g i) := by
+      rw [← sumFin_add]
+      apply ff_sumFin_congr
+      intro i
+      by_cases hip : i = p
+      · subst hip; simp
+      · simp [hip]
+    have hLeft : sumFin (fun i : Fin (m + 2) => if i = p then g p else 0) = g p := by
+      have hs := sumFin_single p (fun i : Fin (m + 2) => if i = p then g p else 0) (fun i hi => by
+        simp [hi])
+      simp only [↓reduceIte] at hs
+      exact hs
+    have hRight :
+        sumFin (fun i : Fin (m + 2) => if i = p then 0 else g i) =
+          sumFin (fun j : Fin (m + 1) => g (skipIdx p j)) := by
+      have hMat :
+          sumFin (fun i : Fin (m + 2) => if i = p then 0 else g i) =
+          sumFin (fun i : Fin (m + 2) => sumFin (fun j : Fin (m + 1) =>
+            if skipIdx p j = i then g (skipIdx p j) else 0)) := by
+        apply ff_sumFin_congr
+        intro i
+        by_cases hip : i = p
+        · subst hip
+          simp only [↓reduceIte]
+          have hZero : (fun j : Fin (m + 1) => if skipIdx i j = i then g (skipIdx i j) else 0) =
+              (fun _ : Fin (m + 1) => (0 : Int)) := by
+            funext j
+            simp [skipIdx_ne i j]
+          rw [hZero, ff_sumFin_const_int]
+          omega
+        · simp only [hip, ↓reduceIte]
+          let j0 : Fin (m + 1) := invSkip p i hip
+          have hj0 : skipIdx p j0 = i := skipIdx_invSkip p i hip
+          have hSing := sumFin_single j0
+            (fun j : Fin (m + 1) => if skipIdx p j = i then g (skipIdx p j) else 0)
+            (fun j hj => by
+              have hne : skipIdx p j ≠ i := by
+                intro heq
+                apply hj
+                apply skipIdx_inj p
+                rw [heq, hj0]
+              simp [hne])
+          rw [hj0] at hSing
+          simp only [↓reduceIte] at hSing
+          exact hSing.symm
+      rw [hMat, sumFin_swap]
+      apply ff_sumFin_congr
+      intro j
+      have hSing := sumFin_single (skipIdx p j)
+        (fun i : Fin (m + 2) => if skipIdx p j = i then g (skipIdx p j) else 0)
+        (fun i hi => by
+          have hne : skipIdx p j ≠ i := fun h => hi h.symm
+          simp [hne])
+      simp only [↓reduceIte] at hSing
+      exact hSing
+    rw [hSplit, hLeft, hRight]
+
+private theorem int_lin_dep_of_gt :
+    ∀ (D k : Nat), D < k → ∀ (A : Fin k → Fin D → Int),
+      ∃ w : Fin k → Int, (∃ i : Fin k, w i ≠ 0) ∧ ∀ r : Fin D, sumFin (fun i => w i * A i r) = 0
+  | 0, k, hk, _ => by
+    let i0 : Fin k := ⟨0, hk⟩
+    refine ⟨fun i => if i = i0 then 1 else 0, ⟨i0, by simp⟩, fun r => Fin.elim0 r⟩
+  | D + 1, k, hDk, A => by
+    cases k with
+    | zero => omega
+    | succ m =>
+      let col : Fin (m + 1) → Int := fun i => A i ⟨D, Nat.lt_succ_self D⟩
+      cases hFind : findNonzeroFin col with
+      | none =>
+        have hZeroCol : ∀ i : Fin (m + 1), A i ⟨D, Nat.lt_succ_self D⟩ = 0 :=
+          (findNonzeroFin_spec col).2 hFind
+        have hDl : D < m + 1 := by omega
+        obtain ⟨w, hwNz, hwAnn⟩ := int_lin_dep_of_gt D (m + 1) hDl (fun i r => A i r.castSucc)
+        refine ⟨w, hwNz, fun r => ?_⟩
+        rcases r with ⟨rv, hrLt⟩
+        by_cases hr : rv < D
+        · have heq : (⟨rv, hrLt⟩ : Fin (D + 1)) = (⟨rv, hr⟩ : Fin D).castSucc := Fin.ext rfl
+          rw [heq]
+          exact hwAnn ⟨rv, hr⟩
+        · have hrD : (⟨rv, hrLt⟩ : Fin (D + 1)) = ⟨D, Nat.lt_succ_self D⟩ :=
+            Fin.ext (by dsimp only; omega)
+          rw [hrD]
+          have hz : (fun i : Fin (m + 1) => w i * A i ⟨D, Nat.lt_succ_self D⟩) =
+              (fun _ : Fin (m + 1) => (0 : Int)) := by
+            funext i
+            rw [hZeroCol i, Int.mul_zero]
+          rw [hz, ff_sumFin_const_int]
+          omega
+      | some p =>
+        have hap : A p ⟨D, Nat.lt_succ_self D⟩ ≠ 0 :=
+          (findNonzeroFin_spec col).1 p hFind
+        let ap : Int := A p ⟨D, Nat.lt_succ_self D⟩
+        have hDm : D < m := by omega
+        let B : Fin m → Fin D → Int := fun j r =>
+          ap * A (skipIdx p j) r.castSucc - A (skipIdx p j) ⟨D, Nat.lt_succ_self D⟩ * A p r.castSucc
+        obtain ⟨u, ⟨j0, hj0⟩, huAnn⟩ := int_lin_dep_of_gt D m hDm B
+        let wp : Int := -sumFin (fun j : Fin m => u j * A (skipIdx p j) ⟨D, Nat.lt_succ_self D⟩)
+        let w : Fin (m + 1) → Int := fun i =>
+          if h : i = p then wp else ap * u (invSkip p i h)
+        refine ⟨w, ⟨skipIdx p j0, ?_⟩, fun r => ?_⟩
+        · have hne := skipIdx_ne p j0
+          change (if h : skipIdx p j0 = p then wp else ap * u (invSkip p (skipIdx p j0) h)) ≠ 0
+          simp only [hne, ↓reduceDIte, invSkip_skipIdx]
+          intro h0
+          rcases Int.mul_eq_zero.mp h0 with ha0 | hu0
+          · exact hap ha0
+          · exact hj0 hu0
+        · rw [sumFin_skip_split p (fun i => w i * A i r)]
+          have hwP : w p = wp := by simp [w]
+          have hwSkip : ∀ j : Fin m, w (skipIdx p j) = ap * u j := by
+            intro j
+            have hne := skipIdx_ne p j
+            change (if h : skipIdx p j = p then wp else ap * u (invSkip p (skipIdx p j) h)) = ap * u j
+            simp [hne, invSkip_skipIdx]
+          have hSumSkip :
+              sumFin (fun j : Fin m => w (skipIdx p j) * A (skipIdx p j) r) =
+                sumFin (fun j : Fin m => ap * (u j * A (skipIdx p j) r)) := by
+            apply ff_sumFin_congr
+            intro j
+            rw [hwSkip j, Int.mul_assoc]
+          rw [hwP, hSumSkip, sumFin_mul_left ap]
+          rcases r with ⟨rv, hrLt⟩
+          by_cases hr : rv < D
+          · let r' : Fin D := ⟨rv, hr⟩
+            have hreq : (⟨rv, hrLt⟩ : Fin (D + 1)) = r'.castSucc := Fin.ext rfl
+            rw [hreq]
+            have huR := huAnn r'
+            have hB :
+                sumFin (fun j : Fin m => u j * B j r') =
+                  ap * sumFin (fun j : Fin m => u j * A (skipIdx p j) r'.castSucc) -
+                    sumFin (fun j : Fin m => u j * A (skipIdx p j) ⟨D, Nat.lt_succ_self D⟩) *
+                      A p r'.castSucc := by
+              have hFn :
+                  (fun j : Fin m => u j * B j r') =
+                    (fun j : Fin m =>
+                      ap * (u j * A (skipIdx p j) r'.castSucc) -
+                      (u j * A (skipIdx p j) ⟨D, Nat.lt_succ_self D⟩) * A p r'.castSucc) := by
+                funext j
+                dsimp only [B]
+                rw [Int.mul_sub, Int.mul_left_comm (u j) ap, Int.mul_assoc (u j)]
+              rw [hFn, ff_sumFin_sub, sumFin_mul_left, sumFin_mul_right]
+            rw [huR] at hB
+            have hId : ap * sumFin (fun j : Fin m => u j * A (skipIdx p j) r'.castSucc) =
+                sumFin (fun j : Fin m => u j * A (skipIdx p j) ⟨D, Nat.lt_succ_self D⟩) *
+                  A p r'.castSucc := by
+              omega
+            rw [hId]
+            dsimp only [wp]
+            rw [Int.neg_mul]
+            omega
+          · have hrD : (⟨rv, hrLt⟩ : Fin (D + 1)) = ⟨D, Nat.lt_succ_self D⟩ :=
+              Fin.ext (by dsimp only; omega)
+            rw [hrD]
+            change wp * ap + ap * sumFin (fun j : Fin m => u j * A (skipIdx p j) ⟨D, Nat.lt_succ_self D⟩) = 0
+            dsimp only [wp]
+            rw [Int.neg_mul, Int.mul_comm ap]
+            omega
+
+private def upperPairs : (d : Nat) → List (Fin d × Fin d)
+  | 0 => []
+  | d + 1 =>
+    (List.finRange (d + 1)).map (fun b => (⟨0, Nat.zero_lt_succ d⟩, b)) ++
+      (upperPairs d).map (fun p =>
+        (⟨p.1.val + 1, Nat.succ_lt_succ p.1.isLt⟩, ⟨p.2.val + 1, Nat.succ_lt_succ p.2.isLt⟩))
+
+private theorem upperPairs_length : ∀ d : Nat, 2 * (upperPairs d).length = d * (d + 1)
+  | 0 => rfl
+  | d + 1 => by
+    unfold upperPairs
+    rw [List.length_append, List.length_map, List.length_map, List.length_finRange]
+    have ih := upperPairs_length d
+    have hmul : (d + 1) * (d + 1 + 1) = 2 * (d + 1) + d * (d + 1) := by
+      simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul]
+      omega
+    omega
+
+private theorem mem_upperPairs :
+    ∀ {d : Nat} (a b : Fin d), a.val ≤ b.val → (a, b) ∈ upperPairs d
+  | 0, a, _, _ => Fin.elim0 a
+  | d + 1, a, b, hle => by
+    unfold upperPairs
+    rw [List.mem_append, List.mem_map, List.mem_map]
+    by_cases ha0 : a.val = 0
+    · left
+      refine ⟨b, List.mem_finRange b, ?_⟩
+      have ha : a = ⟨0, Nat.zero_lt_succ d⟩ := Fin.ext ha0
+      subst ha
+      rfl
+    · right
+      have hapos : 0 < a.val := Nat.pos_of_ne_zero ha0
+      have hbpos : 0 < b.val := by omega
+      let a' : Fin d := ⟨a.val - 1, by omega⟩
+      let b' : Fin d := ⟨b.val - 1, by omega⟩
+      have hle' : a'.val ≤ b'.val := by dsimp [a', b']; omega
+      refine ⟨(a', b'), mem_upperPairs a' b' hle', ?_⟩
+      ext <;> dsimp [a', b'] <;> omega
+
+/-- 31. Gerzon's Real Equiangular Bound: any `M` equiangular vectors in `Z^d` satisfy `2 * M ≤ d * (d + 1)`. -/
+theorem gerzon_real_equiangular_bound {M d : Nat} (V : Fin M → Fin d → Int)
+    (L c : Int) (hc0 : 0 ≤ c) (hcLt : c < L * L)
+    (hNorm : ∀ i, gramMat V i i = L)
+    (hEq : ∀ i j, i ≠ j → gramMat V i j * gramMat V i j = c) :
+    2 * M ≤ d * (d + 1) := by
+  by_cases hBound : 2 * M ≤ d * (d + 1)
+  · exact hBound
+  · exfalso
+    let D := (upperPairs d).length
+    have hD2 : 2 * D = d * (d + 1) := upperPairs_length d
+    have hDM : D < M := by omega
+    let pair : Fin D → Fin d × Fin d := fun r => (upperPairs d)[r.val]'r.isLt
+    let A : Fin M → Fin D → Int := fun i r => V i (pair r).1 * V i (pair r).2
+    obtain ⟨w, ⟨i0, hi0⟩, hwAnn⟩ := int_lin_dep_of_gt D M hDM A
+    have hAllPairs : ∀ a b : Fin d, sumFin (fun i => w i * (V i a * V i b)) = 0 := by
+      intro a b
+      by_cases hab : a.val ≤ b.val
+      · have hMem := mem_upperPairs a b hab
+        obtain ⟨idx, hIdxLt, hIdxEq⟩ := List.mem_iff_getElem.mp hMem
+        have hr := hwAnn ⟨idx, hIdxLt⟩
+        dsimp only [A, pair] at hr
+        rw [hIdxEq] at hr
+        exact hr
+      · have hba : b.val ≤ a.val := by omega
+        have hMem := mem_upperPairs b a hba
+        obtain ⟨idx, hIdxLt, hIdxEq⟩ := List.mem_iff_getElem.mp hMem
+        have hr := hwAnn ⟨idx, hIdxLt⟩
+        dsimp only [A, pair] at hr
+        rw [hIdxEq] at hr
+        have hSwap : (fun i : Fin M => w i * (V i a * V i b)) =
+            (fun i : Fin M => w i * (V i b * V i a)) := by
+          funext i
+          rw [Int.mul_comm (V i a) (V i b)]
+        rw [hSwap]
+        exact hr
+    have hSumZero :
+        sumFin (fun a => sumFin (fun b =>
+          sumFin (fun i => w i * (V i a * V i b)) *
+          sumFin (fun j => w j * (V j a * V j b)))) = 0 := by
+      have hZ :
+          (fun a : Fin d => sumFin (fun b : Fin d =>
+            sumFin (fun i => w i * (V i a * V i b)) *
+            sumFin (fun j => w j * (V j a * V j b)))) =
+          (fun _ : Fin d => (0 : Int)) := by
+        funext a
+        have hZb :
+            (fun b : Fin d =>
+              sumFin (fun i => w i * (V i a * V i b)) *
+              sumFin (fun j => w j * (V j a * V j b))) =
+            (fun _ : Fin d => (0 : Int)) := by
+          funext b
+          rw [hAllPairs a b, Int.zero_mul]
+        rw [hZb, ff_sumFin_const_int]
+        omega
+      rw [hZ, ff_sumFin_const_int]
+      omega
+    have hExpand :
+        sumFin (fun a => sumFin (fun b =>
+          sumFin (fun i => w i * (V i a * V i b)) *
+          sumFin (fun j => w j * (V j a * V j b)))) =
+        sumFin (fun i => sumFin (fun j =>
+          w i * w j * (gramMat V i j * gramMat V i j))) := by
+      have hStep1 :
+          sumFin (fun a => sumFin (fun b =>
+            sumFin (fun i => w i * (V i a * V i b)) *
+            sumFin (fun j => w j * (V j a * V j b)))) =
+          sumFin (fun a => sumFin (fun b => sumFin (fun i => sumFin (fun j =>
+            (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) := by
+        apply ff_sumFin_congr; intro a
+        apply ff_sumFin_congr; intro b
+        rw [← sumFin_mul_right]
+        apply ff_sumFin_congr; intro i
+        rw [← sumFin_mul_left]
+        apply ff_sumFin_congr; intro j
+        grind
+      have hPerm :
+          sumFin (fun a => sumFin (fun b => sumFin (fun i => sumFin (fun j =>
+            (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) =
+          sumFin (fun i => sumFin (fun j => sumFin (fun a => sumFin (fun b =>
+            (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) := by
+        have s1 :
+            sumFin (fun a => sumFin (fun b => sumFin (fun i => sumFin (fun j =>
+              (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) =
+            sumFin (fun a => sumFin (fun i => sumFin (fun b => sumFin (fun j =>
+              (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) := by
+          apply ff_sumFin_congr; intro a; exact sumFin_swap _
+        have s2 :
+            sumFin (fun a => sumFin (fun i => sumFin (fun b => sumFin (fun j =>
+              (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) =
+            sumFin (fun i => sumFin (fun a => sumFin (fun b => sumFin (fun j =>
+              (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) :=
+          sumFin_swap _
+        have s3 :
+            sumFin (fun i => sumFin (fun a => sumFin (fun b => sumFin (fun j =>
+              (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) =
+            sumFin (fun i => sumFin (fun a => sumFin (fun j => sumFin (fun b =>
+              (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) := by
+          apply ff_sumFin_congr; intro i; apply ff_sumFin_congr; intro a; exact sumFin_swap _
+        have s4 :
+            sumFin (fun i => sumFin (fun a => sumFin (fun j => sumFin (fun b =>
+              (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) =
+            sumFin (fun i => sumFin (fun j => sumFin (fun a => sumFin (fun b =>
+              (w i * w j) * ((V i a * V j a) * (V i b * V j b)))))) := by
+          apply ff_sumFin_congr; intro i; exact sumFin_swap _
+        exact s1.trans (s2.trans (s3.trans s4))
+      rw [hStep1, hPerm]
+      apply ff_sumFin_congr; intro i
+      apply ff_sumFin_congr; intro j
+      unfold gramMat dotInt
+      rw [← sumFin_mul_right, ← sumFin_mul_left]
+      apply ff_sumFin_congr; intro a
+      rw [← sumFin_mul_left (V i a * V j a)]
+      rw [← sumFin_mul_left (w i * w j)]
+    have hGramDecomp :
+        sumFin (fun i => sumFin (fun j =>
+          w i * w j * (gramMat V i j * gramMat V i j))) =
+        (L * L - c) * sumFin (fun i => w i * w i) + c * (sumFin w * sumFin w) := by
+      have hFn :
+          (fun i : Fin M => sumFin (fun j : Fin M =>
+            w i * w j * (gramMat V i j * gramMat V i j))) =
+          (fun i : Fin M =>
+            sumFin (fun j : Fin M => if j = i then (L * L - c) * (w i * w i) else 0) +
+            sumFin (fun j : Fin M => c * (w i * w j))) := by
+        funext i
+        rw [← sumFin_add]
+        apply ff_sumFin_congr; intro j
+        by_cases hji : j = i
+        · subst hji
+          simp only [↓reduceIte, hNorm j]
+          have h1 : (L * L - c) * (w j * w j) = w j * w j * (L * L) - w j * w j * c := by
+            rw [Int.sub_mul, Int.mul_comm (L * L) (w j * w j), Int.mul_comm c (w j * w j)]
+          have h2 : c * (w j * w j) = w j * w j * c := Int.mul_comm c (w j * w j)
+          omega
+        · simp only [hji, ↓reduceIte, Int.zero_add, hEq i j (fun h => hji h.symm)]
+          exact Int.mul_comm (w i * w j) c
+      rw [hFn, sumFin_add]
+      have hDiag :
+          sumFin (fun i : Fin M =>
+            sumFin (fun j : Fin M => if j = i then (L * L - c) * (w i * w i) else 0)) =
+          (L * L - c) * sumFin (fun i : Fin M => w i * w i) := by
+        rw [← sumFin_mul_left]
+        apply ff_sumFin_congr; intro i
+        have hs := sumFin_single i (fun j : Fin M => if j = i then (L * L - c) * (w i * w i) else 0)
+          (fun j hj => by simp [hj])
+        simp only [↓reduceIte] at hs
+        exact hs
+      have hOff :
+          sumFin (fun i : Fin M => sumFin (fun j : Fin M => c * (w i * w j))) =
+          c * (sumFin w * sumFin w) := by
+        have hInner :
+            (fun i : Fin M => sumFin (fun j : Fin M => c * (w i * w j))) =
+              (fun i : Fin M => c * (w i * sumFin w)) := by
+          funext i
+          rw [sumFin_mul_left c, sumFin_mul_left (w i)]
+        rw [ff_sumFin_congr (congrFun hInner), sumFin_mul_left c, sumFin_mul_right w (sumFin w)]
+      rw [hDiag, hOff]
+    rw [hExpand, hGramDecomp] at hSumZero
+    have hWsqGe1 : 1 ≤ sumFin (fun i => w i * w i) :=
+      Int.le_trans (ff_sq_pos_of_ne_zero hi0) (ff_sumFin_sq_ge_single i0 w)
+    have hDiffGe1 : 1 ≤ L * L - c := by omega
+    have hDiagPos : 1 ≤ (L * L - c) * sumFin (fun i => w i * w i) := by
+      have h1 : 1 * sumFin (fun i => w i * w i) ≤ (L * L - c) * sumFin (fun i => w i * w i) :=
+        Int.mul_le_mul_of_nonneg_right hDiffGe1 (by omega)
+      omega
+    have hSsq : 0 ≤ c * (sumFin w * sumFin w) :=
+      Int.mul_nonneg hc0 (ff_sq_nonneg (sumFin w))
+    omega
+
+/-- 32. Real `d = 3` Gerzon Ceiling: any equiangular real vectors in `Z^3` satisfy `M ≤ 6`. -/
+theorem gerzon_real_d3_le_6 {M : Nat} (V : Fin M → Fin 3 → Int)
+    (L c : Int) (hc0 : 0 ≤ c) (hcLt : c < L * L)
+    (hNorm : ∀ i, gramMat V i i = L)
+    (hEq : ∀ i j, i ≠ j → gramMat V i j * gramMat V i j = c) :
+    M ≤ 6 := by
+  have h := gerzon_real_equiangular_bound V L c hc0 hcLt hNorm hEq
+  omega
+
 end Math.FiniteForm

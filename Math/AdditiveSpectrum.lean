@@ -952,4 +952,103 @@ theorem trefoil_quantum_lie_chiral_bridge :
       trefoilJonesEval 2 ≠ mirrorTrefoilJonesScaled 2 := by
   decide
 
+/-! ## Bridge D: Bent Dual-Domain Anti-Compression (`Info.SuperpositionStorage` Anti-Dual-Basis Floor) -/
+
+/-- Exact count of `true` entries in a Boolean selection mask over `Fin m`. -/
+def countTrueFin : {m : Nat} → (Fin m → Bool) → Nat
+  | 0, _ => 0
+  | _ + 1, keep =>
+    (if keep ⟨0, Nat.zero_lt_succ _⟩ then 1 else 0) +
+      countTrueFin (fun i => keep ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
+
+/-- Masked integer sum `∑_{i : keep i} f(i)`. -/
+def maskedSumFin {m : Nat} (keep : Fin m → Bool) (f : Fin m → Int) : Int :=
+  sumFin (fun i => if keep i then f i else 0)
+
+private theorem countTrueFin_add_complement :
+    ∀ {m : Nat} (keep : Fin m → Bool),
+      countTrueFin keep + countTrueFin (fun i => !keep i) = m
+  | 0, _ => rfl
+  | m + 1, keep => by
+    unfold countTrueFin
+    have ih := countTrueFin_add_complement (fun i : Fin m => keep ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩)
+    cases h0 : keep ⟨0, Nat.zero_lt_succ m⟩
+    · simp only [h0, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
+      omega
+    · simp only [h0, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      omega
+
+private theorem maskedSumFin_const :
+    ∀ {m : Nat} (keep : Fin m → Bool) (c : Int),
+      maskedSumFin keep (fun _ => c) = (countTrueFin keep : Int) * c
+  | 0, _, c => by
+    change (0 : Int) = (0 : Int) * c
+    rw [Int.zero_mul]
+  | m + 1, keep, c => by
+    unfold maskedSumFin sumFin countTrueFin
+    dsimp only
+    have ih := maskedSumFin_const (fun i : Fin m => keep ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) c
+    unfold maskedSumFin at ih
+    rw [ih]
+    cases h0 : keep ⟨0, Nat.zero_lt_succ m⟩
+    · simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_add, Int.zero_add]
+    · simp only [↓reduceIte]
+      have hsucc : ((1 + countTrueFin (fun i : Fin m => keep ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) : Nat) : Int) =
+          1 + (countTrueFin (fun i : Fin m => keep ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩) : Int) := by
+        omega
+      rw [hsucc, Int.add_mul, Int.one_mul]
+
+/-- 23. Dual-Domain Anti-Compression Floor for Bent Sign Superpositions:
+        a `2k`-bit Bent sign function `f` has flat energy `1` everywhere in time domain and
+        flat energy `2^(2k)` everywhere in Walsh domain, so ANY Top-`k` subset in EITHER domain
+        captures exact proportional energy `count(keep) * E_mode` and drops `(2^(2k) - count(keep)) * E_mode`. -/
+theorem bent_dual_domain_topk_energy_bound (k : Nat) (f : Fin (2 ^ (2 * k)) → Int)
+    (hf : ∀ x, f x = 1 ∨ f x = -1)
+    (hbent : ∀ a, (walshCoeff (2 * k) f a).natAbs = 2 ^ k)
+    (keepT keepW : Fin (2 ^ (2 * k)) → Bool) :
+    maskedSumFin keepT (fun x => f x * f x) = (countTrueFin keepT : Int) ∧
+      maskedSumFin (fun x => !keepT x) (fun x => f x * f x) =
+        ((2 ^ (2 * k) - countTrueFin keepT : Nat) : Int) ∧
+      maskedSumFin keepW (fun a => walshCoeff (2 * k) f a * walshCoeff (2 * k) f a) =
+        (countTrueFin keepW : Int) * ((2 ^ (2 * k) : Nat) : Int) ∧
+      maskedSumFin (fun a => !keepW a) (fun a => walshCoeff (2 * k) f a * walshCoeff (2 * k) f a) =
+        ((2 ^ (2 * k) - countTrueFin keepW : Nat) : Int) * ((2 ^ (2 * k) : Nat) : Int) := by
+  have hFlat := (bent_flat_saturates_parseval k f hf hbent).1
+  have hTConst : (fun x : Fin (2 ^ (2 * k)) => f x * f x) = fun _ => (1 : Int) := by
+    funext x
+    exact sign_sq_eq_one (hf x)
+  have hWConst :
+      (fun a : Fin (2 ^ (2 * k)) => walshCoeff (2 * k) f a * walshCoeff (2 * k) f a) =
+        fun _ => ((2 ^ (2 * k) : Nat) : Int) := by
+    funext a
+    exact hFlat a
+  have hCompT := countTrueFin_add_complement keepT
+  have hCompW := countTrueFin_add_complement keepW
+  have hSubT : countTrueFin (fun x => !keepT x) = 2 ^ (2 * k) - countTrueFin keepT := by omega
+  have hSubW : countTrueFin (fun a => !keepW a) = 2 ^ (2 * k) - countTrueFin keepW := by omega
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · rw [hTConst, maskedSumFin_const, Int.mul_one]
+  · rw [hTConst, maskedSumFin_const, hSubT, Int.mul_one]
+  · rw [hWConst, maskedSumFin_const]
+  · rw [hWConst, maskedSumFin_const, hSubW]
+
+/-- 24. Concrete `n = 4` Top-1 Separation Witness: `PARITY_4 (0x6996)` concentrates `100%` of
+        its Walsh energy (`256 / 256`) in a single mode `0xF`, whereas `Bent-1 (0x0356)` forces
+        any Top-1 mask in either time or Walsh domain to drop `15/16` of total energy (`15/16` & `240/256`). -/
+theorem bent1_vs_parity4_top1_anti_compression :
+    let keep15 : Fin 16 → Bool := fun a => a.val == 15
+    let parityF := signBoolFun 4 0x6996
+    let bentF := signBoolFun 4 0x0356
+    countTrueFin keep15 = 1 ∧
+      maskedSumFin keep15 (fun a => walshCoeff 4 parityF a * walshCoeff 4 parityF a) = 256 ∧
+      maskedSumFin (fun a => !keep15 a) (fun a => walshCoeff 4 parityF a * walshCoeff 4 parityF a) = 0 ∧
+      (∀ a0 : Fin 16,
+        let keep1 : Fin 16 → Bool := fun a => a == a0
+        countTrueFin keep1 = 1 ∧
+          maskedSumFin keep1 (fun x => bentF x * bentF x) = 1 ∧
+          maskedSumFin (fun x => !keep1 x) (fun x => bentF x * bentF x) = 15 ∧
+          maskedSumFin keep1 (fun a => walshCoeff 4 bentF a * walshCoeff 4 bentF a) = 16 ∧
+          maskedSumFin (fun a => !keep1 a) (fun a => walshCoeff 4 bentF a * walshCoeff 4 bentF a) = 240) := by
+  decide
+
 end Math.AdditiveSpectrum
