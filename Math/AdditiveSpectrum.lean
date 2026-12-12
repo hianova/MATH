@@ -1051,4 +1051,740 @@ theorem bent1_vs_parity4_top1_anti_compression :
           maskedSumFin (fun a => !keep1 a) (fun a => walshCoeff 4 bentF a * walshCoeff 4 bentF a) = 240) := by
   decide
 
+/-! ## Bridge E: Time-Reversal Symmetry Breaking, Wiener-Khinchin & 3rd-Order Bispectrum Phase Arrow -/
+
+private theorem sumFin_neg {n : Nat} (f : Fin n → Int) :
+    sumFin (fun i => -f i) = -sumFin f := by
+  have h : (fun i => -f i) = (fun i => (-1 : Int) * f i) := by
+    funext i
+    rw [Int.neg_mul, Int.one_mul]
+  rw [h, sumFin_mul_left (-1) f, Int.neg_mul, Int.one_mul]
+
+private theorem ite_congr_iff {P Q : Prop} [Decidable P] [Decidable Q] (h : P ↔ Q) (a b : Int) :
+    (if P then a else b) = (if Q then a else b) := by
+  split
+  · rename_i hp
+    have _hq : Q := h.mp hp
+    split
+    · rfl
+    · contradiction
+  · rename_i hnp
+    have _hnq : ¬ Q := fun hq => hnp (h.mpr hq)
+    split
+    · contradiction
+    · rfl
+
+private theorem sumFin_perm {n : Nat} (σ σInv : Fin n → Fin n)
+    (hLeft : ∀ i, σInv (σ i) = i) (hRight : ∀ j, σ (σInv j) = j)
+    (f : Fin n → Int) :
+    sumFin (fun i => f (σ i)) = sumFin f := by
+  have hL : sumFin (fun i => f (σ i)) =
+      sumFin (fun i => sumFin (fun j => (if j = σ i then (1 : Int) else 0) * f j)) := by
+    apply sumFin_congr
+    intro i
+    exact (sumFin_delta_mul (fun j => j = σ i) (σ i) rfl (fun _ hj => hj) f).symm
+  rw [hL, sumFin_swap]
+  apply sumFin_congr
+  intro j
+  have hR : sumFin (fun i => (if j = σ i then (1 : Int) else 0) * f j) =
+      sumFin (fun i => (if i = σInv j then (1 : Int) else 0) * f j) := by
+    apply sumFin_congr
+    intro i
+    have hIff : (j = σ i) ↔ (i = σInv j) := by
+      constructor
+      · intro h1
+        have h' := congrArg σInv h1
+        rw [hLeft i] at h'
+        exact h'.symm
+      · intro h2
+        have h' := congrArg σ h2
+        rw [hRight j] at h'
+        exact h'.symm
+    rw [ite_congr_iff hIff 1 0]
+  rw [hR]
+  exact sumFin_delta_mul (fun i => i = σInv j) (σInv j) rfl (fun _ hi => hi) (fun _ => f j)
+
+/-- Cyclic addition on `Fin n`. -/
+def cycAdd {n : Nat} (a b : Fin n) : Fin n :=
+  ⟨(a.val + b.val) % n, Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le a.val) a.isLt)⟩
+
+/-- Cyclic subtraction on `Fin n`. -/
+def cycSub {n : Nat} (a b : Fin n) : Fin n :=
+  ⟨(a.val + (n - b.val)) % n, Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le a.val) a.isLt)⟩
+
+/-- Cyclic time reversal `t ↦ (-t) mod n` on `Fin n`. -/
+def cycNeg {n : Nat} (a : Fin n) : Fin n :=
+  ⟨(n - a.val) % n, Nat.mod_lt _ (Nat.lt_of_le_of_lt (Nat.zero_le a.val) a.isLt)⟩
+
+private theorem cycAdd_sub_cancel {n : Nat} (t s : Fin n) : cycAdd (cycSub t s) s = t := by
+  apply Fin.ext
+  change ((t.val + (n - s.val)) % n + s.val) % n = t.val
+  rw [Nat.add_mod, Nat.mod_mod]
+  have hs : s.val < n := s.isLt
+  have ht : t.val < n := t.isLt
+  have hsum : t.val + (n - s.val) + s.val = t.val + n := by omega
+  rw [← Nat.add_mod, hsum, Nat.add_mod_right, Nat.mod_eq_of_lt ht]
+
+private theorem cycSub_add_cancel {n : Nat} (t s : Fin n) : cycSub (cycAdd t s) s = t := by
+  apply Fin.ext
+  change ((t.val + s.val) % n + (n - s.val)) % n = t.val
+  rw [Nat.add_mod, Nat.mod_mod]
+  have hs : s.val < n := s.isLt
+  have ht : t.val < n := t.isLt
+  have hsum : t.val + s.val + (n - s.val) = t.val + n := by omega
+  rw [← Nat.add_mod, hsum, Nat.add_mod_right, Nat.mod_eq_of_lt ht]
+
+private theorem cycSub_cycAdd_comm {n : Nat} (t s τ : Fin n) :
+    cycAdd (cycSub t s) τ = cycSub (cycAdd t τ) s := by
+  apply Fin.ext
+  change ((t.val + (n - s.val)) % n + τ.val) % n = ((t.val + τ.val) % n + (n - s.val)) % n
+  rw [Nat.add_mod ((t.val + (n - s.val)) % n) τ.val, Nat.mod_mod, ← Nat.add_mod]
+  rw [Nat.add_mod ((t.val + τ.val) % n) (n - s.val), Nat.mod_mod, ← Nat.add_mod]
+  have hAssoc : t.val + (n - s.val) + τ.val = t.val + τ.val + (n - s.val) := by omega
+  rw [hAssoc]
+
+private theorem cycNeg_invol {n : Nat} (a : Fin n) : cycNeg (cycNeg a) = a := by
+  apply Fin.ext
+  change (n - (n - a.val) % n) % n = a.val
+  have ha : a.val < n := a.isLt
+  by_cases hz : a.val = 0
+  · simp [hz, Nat.mod_self]
+  · have hlt1 : n - a.val < n := by omega
+    rw [Nat.mod_eq_of_lt hlt1]
+    have hsub : n - (n - a.val) = a.val := by omega
+    rw [hsub, Nat.mod_eq_of_lt ha]
+
+private def cycRevLag {n : Nat} (τ t : Fin n) : Fin n :=
+  cycNeg (cycAdd t τ)
+
+private theorem cycAdd_cycRevLag {n : Nat} (τ t : Fin n) :
+    cycAdd (cycRevLag τ t) τ = cycNeg t := by
+  apply Fin.ext
+  change ((n - (t.val + τ.val) % n) % n + τ.val) % n = (n - t.val) % n
+  rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
+  have ht : t.val < n := t.isLt
+  have hτ : τ.val < n := τ.isLt
+  by_cases hlt : t.val + τ.val < n
+  · rw [Nat.mod_eq_of_lt hlt]
+    have hEq : n - (t.val + τ.val) + τ.val = n - t.val := by omega
+    rw [hEq]
+  · have hge : n ≤ t.val + τ.val := by omega
+    have hrem : t.val + τ.val - n < n := by omega
+    have hmod : (t.val + τ.val) % n = t.val + τ.val - n := by
+      rw [Nat.mod_eq_sub_mod hge, Nat.mod_eq_of_lt hrem]
+    rw [hmod]
+    have hEq : n - (t.val + τ.val - n) + τ.val = (n - t.val) + n := by omega
+    rw [hEq, Nat.add_mod_right]
+
+private theorem cycRevLag_invol {n : Nat} (τ t : Fin n) :
+    cycRevLag τ (cycRevLag τ t) = t := by
+  unfold cycRevLag
+  change cycNeg (cycAdd (cycRevLag τ t) τ) = t
+  rw [cycAdd_cycRevLag, cycNeg_invol]
+
+/-- Cyclic time shift `(S_s x)(t) = x((t - s) mod n)`. -/
+def cyclicShift {n : Nat} (s : Fin n) (x : Fin n → Int) : Fin n → Int :=
+  fun t => x (cycSub t s)
+
+/-- Cyclic time reversal `(R x)(t) = x((-t) mod n)`. -/
+def cyclicRev {n : Nat} (x : Fin n → Int) : Fin n → Int :=
+  fun t => x (cycNeg t)
+
+/-- Cyclic 2nd-order autocorrelation `R_x(τ) = ∑_t x_t * x_{t + τ}`. -/
+def cyclicAutocorr {n : Nat} (x : Fin n → Int) (τ : Fin n) : Int :=
+  sumFin (fun t => x t * x (cycAdd t τ))
+
+/-- Arbitrary shift-invariant quadratic functional `∑_τ w_τ * R_x(τ)`. -/
+def quadFormSI {n : Nat} (w : Fin n → Int) (x : Fin n → Int) : Int :=
+  sumFin (fun τ => w τ * cyclicAutocorr x τ)
+
+/-- Asymmetric 3rd-order temporal skewness `A_3(x, τ) = ∑_t (x_t * x_{t+τ}^2 - x_t^2 * x_{t+τ})`. -/
+def skew3 {n : Nat} (x : Fin n → Int) (τ : Fin n) : Int :=
+  sumFin (fun t => x t * (x (cycAdd t τ) * x (cycAdd t τ)) - (x t * x t) * x (cycAdd t τ))
+
+/-- 25. Cyclic 2nd-order autocorrelation is strictly invariant under cyclic time shifts for any `n`. -/
+theorem cyclicAutocorr_shift_invariant {n : Nat} (s : Fin n) (x : Fin n → Int) (τ : Fin n) :
+    cyclicAutocorr (cyclicShift s x) τ = cyclicAutocorr x τ := by
+  unfold cyclicAutocorr cyclicShift
+  have hCon : sumFin (fun t => x (cycSub t s) * x (cycSub (cycAdd t τ) s)) =
+      sumFin (fun t => x (cycSub t s) * x (cycAdd (cycSub t s) τ)) := by
+    apply sumFin_congr
+    intro t
+    rw [cycSub_cycAdd_comm]
+  rw [hCon]
+  exact sumFin_perm (fun t => cycSub t s) (fun t => cycAdd t s)
+    (fun t => cycAdd_sub_cancel t s) (fun t => cycSub_add_cancel t s)
+    (fun u => x u * x (cycAdd u τ))
+
+/-- 26. Cyclic 2nd-order autocorrelation is strictly blind to time reversal (`R_{rev x}(τ) = R_x(τ)`). -/
+theorem cyclicAutocorr_rev_invariant {n : Nat} (x : Fin n → Int) (τ : Fin n) :
+    cyclicAutocorr (cyclicRev x) τ = cyclicAutocorr x τ := by
+  unfold cyclicAutocorr cyclicRev
+  have hCon : sumFin (fun t => x (cycNeg t) * x (cycNeg (cycAdd t τ))) =
+      sumFin (fun t => x (cycRevLag τ t) * x (cycAdd (cycRevLag τ t) τ)) := by
+    apply sumFin_congr
+    intro t
+    rw [cycAdd_cycRevLag, Int.mul_comm]
+    rfl
+  rw [hCon]
+  exact sumFin_perm (cycRevLag τ) (cycRevLag τ)
+    (cycRevLag_invol τ) (cycRevLag_invol τ) (fun u => x u * x (cycAdd u τ))
+
+/-- 27. Degree-1 and Degree-2 shift-invariant statistics cannot distinguish `x` from time-reversed `R x`. -/
+theorem degree1_degree2_shift_inv_blind_to_rev {n : Nat}
+    (c : Int) (w : Fin n → Int) (s : Fin n) (x : Fin n → Int) :
+    c * sumFin (cyclicRev x) = c * sumFin x ∧
+      quadFormSI w (cyclicShift s x) = quadFormSI w x ∧
+      quadFormSI w (cyclicRev x) = quadFormSI w x := by
+  refine ⟨?_, ?_, ?_⟩
+  · unfold cyclicRev
+    rw [sumFin_perm cycNeg cycNeg cycNeg_invol cycNeg_invol x]
+  · unfold quadFormSI
+    apply sumFin_congr
+    intro τ
+    rw [cyclicAutocorr_shift_invariant]
+  · unfold quadFormSI
+    apply sumFin_congr
+    intro τ
+    rw [cyclicAutocorr_rev_invariant]
+
+/-- 28. Asymmetric 3rd-order skewness `A_3(x, τ)` is strictly shift-invariant. -/
+theorem skew3_shift_invariant {n : Nat} (s : Fin n) (x : Fin n → Int) (τ : Fin n) :
+    skew3 (cyclicShift s x) τ = skew3 x τ := by
+  unfold skew3 cyclicShift
+  have hCon :
+      sumFin (fun t => x (cycSub t s) * (x (cycSub (cycAdd t τ) s) * x (cycSub (cycAdd t τ) s)) -
+        (x (cycSub t s) * x (cycSub t s)) * x (cycSub (cycAdd t τ) s)) =
+      sumFin (fun t => x (cycSub t s) * (x (cycAdd (cycSub t s) τ) * x (cycAdd (cycSub t s) τ)) -
+        (x (cycSub t s) * x (cycSub t s)) * x (cycAdd (cycSub t s) τ)) := by
+    apply sumFin_congr
+    intro t
+    rw [cycSub_cycAdd_comm]
+  rw [hCon]
+  exact sumFin_perm (fun t => cycSub t s) (fun t => cycAdd t s)
+    (fun t => cycAdd_sub_cancel t s) (fun t => cycSub_add_cancel t s)
+    (fun u => x u * (x (cycAdd u τ) * x (cycAdd u τ)) - (x u * x u) * x (cycAdd u τ))
+
+/-- 29. Asymmetric 3rd-order skewness `A_3` flips sign under cyclic time reversal (`A_3(R x, τ) = -A_3(x, τ)`). -/
+theorem skew3_rev_neg {n : Nat} (x : Fin n → Int) (τ : Fin n) :
+    skew3 (cyclicRev x) τ = -skew3 x τ := by
+  unfold skew3 cyclicRev
+  have hCon :
+      sumFin (fun t => x (cycNeg t) * (x (cycNeg (cycAdd t τ)) * x (cycNeg (cycAdd t τ))) -
+        (x (cycNeg t) * x (cycNeg t)) * x (cycNeg (cycAdd t τ))) =
+      sumFin (fun t => -(x (cycRevLag τ t) * (x (cycAdd (cycRevLag τ t) τ) * x (cycAdd (cycRevLag τ t) τ)) -
+        (x (cycRevLag τ t) * x (cycRevLag τ t)) * x (cycAdd (cycRevLag τ t) τ))) := by
+    apply sumFin_congr
+    intro t
+    rw [cycAdd_cycRevLag]
+    change x (cycNeg t) * (x (cycRevLag τ t) * x (cycRevLag τ t)) -
+        (x (cycNeg t) * x (cycNeg t)) * x (cycRevLag τ t) =
+      -(x (cycRevLag τ t) * (x (cycNeg t) * x (cycNeg t)) -
+        (x (cycRevLag τ t) * x (cycRevLag τ t)) * x (cycNeg t))
+    rw [Int.mul_comm (x (cycNeg t)) (x (cycRevLag τ t) * x (cycRevLag τ t))]
+    rw [Int.mul_comm (x (cycNeg t) * x (cycNeg t)) (x (cycRevLag τ t))]
+    omega
+  rw [hCon, sumFin_neg]
+  rw [sumFin_perm (cycRevLag τ) (cycRevLag τ) (cycRevLag_invol τ) (cycRevLag_invol τ)
+    (fun u => x u * (x (cycAdd u τ) * x (cycAdd u τ)) - (x u * x u) * x (cycAdd u τ))]
+
+/-- 30. Every time-reversible (even up to cyclic shift) signal satisfies `A_3(x, τ) = 0`. -/
+theorem skew3_zero_of_shift_reversible {n : Nat} (x : Fin n → Int) (τ : Fin n)
+    (hRev : ∃ s : Fin n, ∀ t : Fin n, cyclicRev x t = cyclicShift s x t) :
+    skew3 x τ = 0 := by
+  obtain ⟨s, hs⟩ := hRev
+  have hEq : cyclicRev x = cyclicShift s x := funext hs
+  have hNeg := skew3_rev_neg x τ
+  rw [hEq, skew3_shift_invariant s x τ] at hNeg
+  omega
+
+/-- Exact Gaussian integers `Z[i]`. -/
+structure GaussInt where
+  re : Int
+  im : Int
+  deriving DecidableEq, Repr
+
+/-- Gaussian integer multiplication over `Z[i]`. -/
+def gMul (a b : GaussInt) : GaussInt :=
+  ⟨a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re⟩
+
+/-- Complex conjugation over `Z[i]`. -/
+def gConj (a : GaussInt) : GaussInt :=
+  ⟨a.re, -a.im⟩
+
+/-- Squared modulus `|z|^2 = re^2 + im^2` over `Z[i]`. -/
+def gNormSq (a : GaussInt) : Int :=
+  a.re * a.re + a.im * a.im
+
+/-- Roots of unity `(-i)^m` for `m : Fin 4`. -/
+def powNegI (m : Fin 4) : GaussInt :=
+  match m.val with
+  | 0 => ⟨1, 0⟩
+  | 1 => ⟨0, -1⟩
+  | 2 => ⟨-1, 0⟩
+  | _ => ⟨0, 1⟩
+
+/-- Roots of unity `(+i)^m` for `m : Fin 4`. -/
+def powPosI (m : Fin 4) : GaussInt :=
+  match m.val with
+  | 0 => ⟨1, 0⟩
+  | 1 => ⟨0, 1⟩
+  | 2 => ⟨-1, 0⟩
+  | _ => ⟨0, -1⟩
+
+/-- Exact 4-point DFT `X(k) = ∑_{t=0}^3 x_t (-i)^{k t}` over `Z[i]`. -/
+def dft4 (x : Fin 4 → Int) (k : Fin 4) : GaussInt :=
+  match k.val with
+  | 0 => ⟨x 0 + x 1 + x 2 + x 3, 0⟩
+  | 1 => ⟨x 0 - x 2, x 3 - x 1⟩
+  | 2 => ⟨x 0 - x 1 + x 2 - x 3, 0⟩
+  | _ => ⟨x 0 - x 2, x 1 - x 3⟩
+
+/-- Scaled inverse 4-point DFT `∑_{k=0}^3 (+i)^{k t} X(k)` over `Z[i]`. -/
+def idft4Scaled (X : Fin 4 → GaussInt) (t : Fin 4) : GaussInt :=
+  let m0 := powPosI ⟨0, by decide⟩
+  let m1 := powPosI ⟨t.val % 4, Nat.mod_lt _ (by decide)⟩
+  let m2 := powPosI ⟨(2 * t.val) % 4, Nat.mod_lt _ (by decide)⟩
+  let m3 := powPosI ⟨(3 * t.val) % 4, Nat.mod_lt _ (by decide)⟩
+  let t0 := gMul m0 (X 0)
+  let t1 := gMul m1 (X 1)
+  let t2 := gMul m2 (X 2)
+  let t3 := gMul m3 (X 3)
+  ⟨t0.re + t1.re + t2.re + t3.re, t0.im + t1.im + t2.im + t3.im⟩
+
+/-- 4-point power spectrum `|X(k)|^2` over `Int`. -/
+def power4 (x : Fin 4 → Int) (k : Fin 4) : Int :=
+  gNormSq (dft4 x k)
+
+/-- Exact 3rd-order Bispectrum `B_x(k1, k2) = X(k1) X(k2) conj(X(k1 + k2))` over `Z[i]`. -/
+def bispectrum4 (x : Fin 4 → Int) (k1 k2 : Fin 4) : GaussInt :=
+  gMul (gMul (dft4 x k1) (dft4 x k2)) (gConj (dft4 x (cycAdd k1 k2)))
+
+private theorem fin4_cases : ∀ i : Fin 4, i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by
+  decide
+
+private theorem sumFin4_expand (f : Fin 4 → Int) :
+    sumFin f = f 0 + f 1 + f 2 + f 3 := by
+  change f 0 + (f 1 + (f 2 + (f 3 + 0))) = f 0 + f 1 + f 2 + f 3
+  omega
+
+/-- 31. Exact DFT-4 Parseval energy conservation and lossless 4-scaled inverse transform. -/
+theorem dft4_parseval_and_inversion (x : Fin 4 → Int) :
+    sumFin (power4 x) = 4 * sumFin (fun t => x t * x t) ∧
+      (∀ t : Fin 4, (idft4Scaled (dft4 x) t).re = 4 * x t ∧
+        (idft4Scaled (dft4 x) t).im = 0) := by
+  constructor
+  · rw [sumFin4_expand (power4 x), sumFin4_expand (fun t => x t * x t)]
+    have hp0 : power4 x 0 = (x 0 + x 1 + x 2 + x 3) * (x 0 + x 1 + x 2 + x 3) := by
+      change (x 0 + x 1 + x 2 + x 3) * (x 0 + x 1 + x 2 + x 3) + 0 * 0 = _
+      omega
+    have hp1 : power4 x 1 = (x 0 - x 2) * (x 0 - x 2) + (x 3 - x 1) * (x 3 - x 1) := rfl
+    have hp2 : power4 x 2 = (x 0 - x 1 + x 2 - x 3) * (x 0 - x 1 + x 2 - x 3) := by
+      change (x 0 - x 1 + x 2 - x 3) * (x 0 - x 1 + x 2 - x 3) + 0 * 0 = _
+      omega
+    have hp3 : power4 x 3 = (x 0 - x 2) * (x 0 - x 2) + (x 1 - x 3) * (x 1 - x 3) := rfl
+    rw [hp0, hp1, hp2, hp3]
+    have h02 := walsh_butterfly_energy (x 0 + x 2) (x 1 + x 3)
+    have hA := walsh_butterfly_energy (x 0) (x 2)
+    have hB := walsh_butterfly_energy (x 1) (x 3)
+    have he0 : x 0 + x 1 + x 2 + x 3 = (x 0 + x 2) + (x 1 + x 3) := by omega
+    have he2 : x 0 - x 1 + x 2 - x 3 = (x 0 + x 2) - (x 1 + x 3) := by omega
+    have he3 : (x 1 - x 3) * (x 1 - x 3) = (x 3 - x 1) * (x 3 - x 1) := by
+      have hm : x 1 - x 3 = -(x 3 - x 1) := by omega
+      rw [hm, Int.neg_mul_neg]
+    rw [he0, he2, he3]
+    omega
+  · intro t
+    rcases fin4_cases t with rfl | rfl | rfl | rfl
+    · change (1 * (x 0 + x 1 + x 2 + x 3) - 0 * 0) + (1 * (x 0 - x 2) - 0 * (x 3 - x 1)) +
+        (1 * (x 0 - x 1 + x 2 - x 3) - 0 * 0) + (1 * (x 0 - x 2) - 0 * (x 1 - x 3)) = 4 * x 0 ∧
+        (1 * 0 + 0 * (x 0 + x 1 + x 2 + x 3)) + (1 * (x 3 - x 1) + 0 * (x 0 - x 2)) +
+        (1 * 0 + 0 * (x 0 - x 1 + x 2 - x 3)) + (1 * (x 1 - x 3) + 0 * (x 0 - x 2)) = 0
+      constructor <;> omega
+    · change (1 * (x 0 + x 1 + x 2 + x 3) - 0 * 0) + (0 * (x 0 - x 2) - 1 * (x 3 - x 1)) +
+        ((-1) * (x 0 - x 1 + x 2 - x 3) - 0 * 0) + (0 * (x 0 - x 2) - (-1) * (x 1 - x 3)) = 4 * x 1 ∧
+        (1 * 0 + 0 * (x 0 + x 1 + x 2 + x 3)) + (0 * (x 3 - x 1) + 1 * (x 0 - x 2)) +
+        ((-1) * 0 + 0 * (x 0 - x 1 + x 2 - x 3)) + (0 * (x 1 - x 3) + (-1) * (x 0 - x 2)) = 0
+      simp only [Int.zero_mul, Int.one_mul, Int.neg_mul]
+      constructor <;> omega
+    · change (1 * (x 0 + x 1 + x 2 + x 3) - 0 * 0) + ((-1) * (x 0 - x 2) - 0 * (x 3 - x 1)) +
+        (1 * (x 0 - x 1 + x 2 - x 3) - 0 * 0) + ((-1) * (x 0 - x 2) - 0 * (x 1 - x 3)) = 4 * x 2 ∧
+        (1 * 0 + 0 * (x 0 + x 1 + x 2 + x 3)) + ((-1) * (x 3 - x 1) + 0 * (x 0 - x 2)) +
+        (1 * 0 + 0 * (x 0 - x 1 + x 2 - x 3)) + ((-1) * (x 1 - x 3) + 0 * (x 0 - x 2)) = 0
+      simp only [Int.zero_mul, Int.one_mul, Int.neg_mul]
+      constructor <;> omega
+    · change (1 * (x 0 + x 1 + x 2 + x 3) - 0 * 0) + (0 * (x 0 - x 2) - (-1) * (x 3 - x 1)) +
+        ((-1) * (x 0 - x 1 + x 2 - x 3) - 0 * 0) + (0 * (x 0 - x 2) - 1 * (x 1 - x 3)) = 4 * x 3 ∧
+        (1 * 0 + 0 * (x 0 + x 1 + x 2 + x 3)) + (0 * (x 3 - x 1) + (-1) * (x 0 - x 2)) +
+        ((-1) * 0 + 0 * (x 0 - x 1 + x 2 - x 3)) + (0 * (x 1 - x 3) + 1 * (x 0 - x 2)) = 0
+      simp only [Int.zero_mul, Int.one_mul, Int.neg_mul]
+      constructor <;> omega
+
+private theorem sq_pair_expand (a b c d : Int) :
+    (a - b) * (a - b) + (c - d) * (c - d) =
+      (a * a + b * b + c * c + d * d) - 2 * (a * b + c * d) := by
+  simp only [Int.sub_mul, Int.mul_sub]
+  have hab : b * a = a * b := Int.mul_comm b a
+  have hcd : d * c = c * d := Int.mul_comm d c
+  have h2 : 2 * (a * b + c * d) = a * b + a * b + (c * d + c * d) := by omega
+  omega
+
+private theorem sq_sum4_expand (a b c d : Int) :
+    (a + b + c + d) * (a + b + c + d) =
+      (a * a + b * b + c * c + d * d) +
+      2 * ((a * b + b * c + c * d + d * a) + (a * c + b * d)) := by
+  have hca : c * a = a * c := Int.mul_comm c a
+  have hdb : d * b = b * d := Int.mul_comm d b
+  have hcb : c * b = b * c := Int.mul_comm c b
+  have had : d * a = a * d := Int.mul_comm d a
+  have hba : b * a = a * b := Int.mul_comm b a
+  have hdc : d * c = c * d := Int.mul_comm d c
+  have h1 : (a + b + c + d) * (a + b + c + d) =
+      (a + c) * (a + c) + 2 * ((a + c) * (b + d)) + (b + d) * (b + d) := by
+    have hsplit : a + b + c + d = (a + c) + (b + d) := by omega
+    rw [hsplit]
+    simp only [Int.add_mul, Int.mul_add]
+    omega
+  rw [h1]
+  simp only [Int.add_mul, Int.mul_add]
+  omega
+
+/-- 32. Exact Wiener-Khinchin Theorem at `N = 4`: `DFT(R_x)(k) = |X(k)|^2` universally over `Z`. -/
+theorem wiener_khinchin4_exact (x : Fin 4 → Int) (k : Fin 4) :
+    dft4 (cyclicAutocorr x) k = ⟨power4 x k, 0⟩ := by
+  have hR0 : cyclicAutocorr x 0 = x 0 * x 0 + x 1 * x 1 + x 2 * x 2 + x 3 * x 3 := by
+    change x 0 * x 0 + (x 1 * x 1 + (x 2 * x 2 + (x 3 * x 3 + 0))) = _
+    omega
+  have hR1 : cyclicAutocorr x 1 = x 0 * x 1 + x 1 * x 2 + x 2 * x 3 + x 3 * x 0 := by
+    change x 0 * x 1 + (x 1 * x 2 + (x 2 * x 3 + (x 3 * x 0 + 0))) = _
+    omega
+  have hR2 : cyclicAutocorr x 2 = x 0 * x 2 + x 1 * x 3 + x 2 * x 0 + x 3 * x 1 := by
+    change x 0 * x 2 + (x 1 * x 3 + (x 2 * x 0 + (x 3 * x 1 + 0))) = _
+    omega
+  have hR3 : cyclicAutocorr x 3 = x 0 * x 3 + x 1 * x 0 + x 2 * x 1 + x 3 * x 2 := by
+    change x 0 * x 3 + (x 1 * x 0 + (x 2 * x 1 + (x 3 * x 2 + 0))) = _
+    omega
+  have hc20 : x 2 * x 0 = x 0 * x 2 := Int.mul_comm _ _
+  have hc31 : x 3 * x 1 = x 1 * x 3 := Int.mul_comm _ _
+  have hc10 : x 1 * x 0 = x 0 * x 1 := Int.mul_comm _ _
+  have hc21 : x 2 * x 1 = x 1 * x 2 := Int.mul_comm _ _
+  have hc32 : x 3 * x 2 = x 2 * x 3 := Int.mul_comm _ _
+  have hc03 : x 0 * x 3 = x 3 * x 0 := Int.mul_comm _ _
+  rcases fin4_cases k with rfl | rfl | rfl | rfl
+  · change (⟨cyclicAutocorr x 0 + cyclicAutocorr x 1 + cyclicAutocorr x 2 + cyclicAutocorr x 3, 0⟩ : GaussInt) =
+      ⟨(x 0 + x 1 + x 2 + x 3) * (x 0 + x 1 + x 2 + x 3) + 0 * 0, 0⟩
+    rw [hR0, hR1, hR2, hR3]
+    congr 1
+    have hE := sq_sum4_expand (x 0) (x 1) (x 2) (x 3)
+    omega
+  · change (⟨cyclicAutocorr x 0 - cyclicAutocorr x 2, cyclicAutocorr x 3 - cyclicAutocorr x 1⟩ : GaussInt) =
+      ⟨(x 0 - x 2) * (x 0 - x 2) + (x 3 - x 1) * (x 3 - x 1), 0⟩
+    rw [hR0, hR1, hR2, hR3]
+    have hS := sq_pair_expand (x 0) (x 2) (x 3) (x 1)
+    congr 1 <;> omega
+  · change (⟨cyclicAutocorr x 0 - cyclicAutocorr x 1 + cyclicAutocorr x 2 - cyclicAutocorr x 3, 0⟩ : GaussInt) =
+      ⟨(x 0 - x 1 + x 2 - x 3) * (x 0 - x 1 + x 2 - x 3) + 0 * 0, 0⟩
+    rw [hR0, hR1, hR2, hR3]
+    congr 1
+    have hE := sq_sum4_expand (x 0) (-x 1) (x 2) (-x 3)
+    have hsq1 : (-x 1) * (-x 1) = x 1 * x 1 := Int.neg_mul_neg _ _
+    have hsq3 : (-x 3) * (-x 3) = x 3 * x 3 := Int.neg_mul_neg _ _
+    have hsum : x 0 + (-x 1) + x 2 + (-x 3) = x 0 - x 1 + x 2 - x 3 := by omega
+    rw [hsum, hsq1, hsq3] at hE
+    simp only [Int.mul_neg, Int.neg_mul, Int.neg_neg] at hE
+    omega
+  · change (⟨cyclicAutocorr x 0 - cyclicAutocorr x 2, cyclicAutocorr x 1 - cyclicAutocorr x 3⟩ : GaussInt) =
+      ⟨(x 0 - x 2) * (x 0 - x 2) + (x 1 - x 3) * (x 1 - x 3), 0⟩
+    rw [hR0, hR1, hR2, hR3]
+    have hS := sq_pair_expand (x 0) (x 2) (x 1) (x 3)
+    congr 1 <;> omega
+
+private theorem gNormSq_mul (a b : GaussInt) :
+    gNormSq (gMul a b) = gNormSq a * gNormSq b := by
+  unfold gNormSq gMul
+  dsimp only
+  simp only [Int.sub_mul, Int.mul_sub, Int.add_mul, Int.mul_add]
+  have h1 : a.re * b.re * (a.im * b.im) = a.re * b.im * (a.im * b.re) := by
+    rw [Int.mul_assoc a.re b.re (a.im * b.im), Int.mul_left_comm b.re a.im b.im]
+    rw [← Int.mul_assoc a.re a.im (b.re * b.im), Int.mul_comm b.re b.im]
+    rw [Int.mul_assoc a.re a.im (b.im * b.re), Int.mul_left_comm a.im b.im b.re]
+    rw [← Int.mul_assoc a.re b.im (a.im * b.re)]
+  have h1b : a.im * b.im * (a.re * b.re) = a.re * b.re * (a.im * b.im) := Int.mul_comm _ _
+  have h2 : a.im * b.re * (a.re * b.im) = a.re * b.im * (a.im * b.re) := Int.mul_comm _ _
+  have h3 : (a.re * b.re) * (a.re * b.re) = (a.re * a.re) * (b.re * b.re) := by
+    rw [Int.mul_assoc, Int.mul_left_comm b.re a.re b.re, ← Int.mul_assoc]
+  have h4 : (a.im * b.im) * (a.im * b.im) = (a.im * a.im) * (b.im * b.im) := by
+    rw [Int.mul_assoc, Int.mul_left_comm b.im a.im b.im, ← Int.mul_assoc]
+  have h5 : (a.re * b.im) * (a.re * b.im) = (a.re * a.re) * (b.im * b.im) := by
+    rw [Int.mul_assoc, Int.mul_left_comm b.im a.re b.im, ← Int.mul_assoc]
+  have h6 : (a.im * b.re) * (a.im * b.re) = (a.im * a.im) * (b.re * b.re) := by
+    rw [Int.mul_assoc, Int.mul_left_comm b.re a.im b.re, ← Int.mul_assoc]
+  omega
+
+private theorem gNormSq_powNegI : ∀ m : Fin 4, gNormSq (powNegI m) = 1 := by
+  decide
+
+private theorem gNormSq_conj (a : GaussInt) : gNormSq (gConj a) = gNormSq a := by
+  unfold gNormSq gConj
+  dsimp only
+  rw [Int.neg_mul_neg]
+
+private theorem dft4_shift_phase_eigen (x : Fin 4 → Int) (s k : Fin 4) :
+    dft4 (cyclicShift s x) k =
+      gMul (powNegI ⟨(k.val * s.val) % 4, Nat.mod_lt _ (by decide)⟩) (dft4 x k) := by
+  rcases fin4_cases s with rfl | rfl | rfl | rfl <;>
+    rcases fin4_cases k with rfl | rfl | rfl | rfl
+  · change (⟨x 0 + x 1 + x 2 + x 3, 0⟩ : GaussInt) = ⟨1 * (x 0 + x 1 + x 2 + x 3) - 0 * 0, 1 * 0 + 0 * (x 0 + x 1 + x 2 + x 3)⟩
+    simp only [Int.zero_mul, Int.one_mul, Int.sub_zero, Int.add_zero]
+  · change (⟨x 0 - x 2, x 3 - x 1⟩ : GaussInt) = ⟨1 * (x 0 - x 2) - 0 * (x 3 - x 1), 1 * (x 3 - x 1) + 0 * (x 0 - x 2)⟩
+    simp only [Int.zero_mul, Int.one_mul, Int.sub_zero, Int.add_zero]
+  · change (⟨x 0 - x 1 + x 2 - x 3, 0⟩ : GaussInt) = ⟨1 * (x 0 - x 1 + x 2 - x 3) - 0 * 0, 1 * 0 + 0 * (x 0 - x 1 + x 2 - x 3)⟩
+    simp only [Int.zero_mul, Int.one_mul, Int.sub_zero, Int.add_zero]
+  · change (⟨x 0 - x 2, x 1 - x 3⟩ : GaussInt) = ⟨1 * (x 0 - x 2) - 0 * (x 1 - x 3), 1 * (x 1 - x 3) + 0 * (x 0 - x 2)⟩
+    simp only [Int.zero_mul, Int.one_mul, Int.sub_zero, Int.add_zero]
+  · change (⟨x 3 + x 0 + x 1 + x 2, 0⟩ : GaussInt) = ⟨1 * (x 0 + x 1 + x 2 + x 3) - 0 * 0, 1 * 0 + 0 * (x 0 + x 1 + x 2 + x 3)⟩
+    simp only [Int.zero_mul, Int.one_mul, Int.sub_zero, Int.add_zero]; congr 1; omega
+  · change (⟨x 3 - x 1, x 2 - x 0⟩ : GaussInt) = ⟨0 * (x 0 - x 2) - (-1) * (x 3 - x 1), 0 * (x 3 - x 1) + (-1) * (x 0 - x 2)⟩
+    simp only [Int.zero_mul, Int.neg_mul, Int.one_mul]; congr 1 <;> omega
+  · change (⟨x 3 - x 0 + x 1 - x 2, 0⟩ : GaussInt) = ⟨(-1) * (x 0 - x 1 + x 2 - x 3) - 0 * 0, (-1) * 0 + 0 * (x 0 - x 1 + x 2 - x 3)⟩
+    simp only [Int.zero_mul, Int.neg_mul, Int.one_mul]; congr 1; omega
+  · change (⟨x 3 - x 1, x 0 - x 2⟩ : GaussInt) = ⟨0 * (x 0 - x 2) - 1 * (x 1 - x 3), 0 * (x 1 - x 3) + 1 * (x 0 - x 2)⟩
+    simp only [Int.zero_mul, Int.one_mul]; congr 1 <;> omega
+  · change (⟨x 2 + x 3 + x 0 + x 1, 0⟩ : GaussInt) = ⟨1 * (x 0 + x 1 + x 2 + x 3) - 0 * 0, 1 * 0 + 0 * (x 0 + x 1 + x 2 + x 3)⟩
+    simp only [Int.zero_mul, Int.one_mul]; congr 1; omega
+  · change (⟨x 2 - x 0, x 1 - x 3⟩ : GaussInt) = ⟨(-1) * (x 0 - x 2) - 0 * (x 3 - x 1), (-1) * (x 3 - x 1) + 0 * (x 0 - x 2)⟩
+    simp only [Int.zero_mul, Int.neg_mul, Int.one_mul]; congr 1 <;> omega
+  · change (⟨x 2 - x 3 + x 0 - x 1, 0⟩ : GaussInt) = ⟨1 * (x 0 - x 1 + x 2 - x 3) - 0 * 0, 1 * 0 + 0 * (x 0 - x 1 + x 2 - x 3)⟩
+    simp only [Int.zero_mul, Int.one_mul]; congr 1; omega
+  · change (⟨x 2 - x 0, x 3 - x 1⟩ : GaussInt) = ⟨(-1) * (x 0 - x 2) - 0 * (x 1 - x 3), (-1) * (x 1 - x 3) + 0 * (x 0 - x 2)⟩
+    simp only [Int.zero_mul, Int.neg_mul, Int.one_mul]; congr 1 <;> omega
+  · change (⟨x 1 + x 2 + x 3 + x 0, 0⟩ : GaussInt) = ⟨1 * (x 0 + x 1 + x 2 + x 3) - 0 * 0, 1 * 0 + 0 * (x 0 + x 1 + x 2 + x 3)⟩
+    simp only [Int.zero_mul, Int.one_mul]; congr 1; omega
+  · change (⟨x 1 - x 3, x 0 - x 2⟩ : GaussInt) = ⟨0 * (x 0 - x 2) - 1 * (x 3 - x 1), 0 * (x 3 - x 1) + 1 * (x 0 - x 2)⟩
+    simp only [Int.zero_mul, Int.one_mul]; congr 1 <;> omega
+  · change (⟨x 1 - x 2 + x 3 - x 0, 0⟩ : GaussInt) = ⟨(-1) * (x 0 - x 1 + x 2 - x 3) - 0 * 0, (-1) * 0 + 0 * (x 0 - x 1 + x 2 - x 3)⟩
+    simp only [Int.zero_mul, Int.neg_mul, Int.one_mul]; congr 1; omega
+  · change (⟨x 1 - x 3, x 2 - x 0⟩ : GaussInt) = ⟨0 * (x 0 - x 2) - (-1) * (x 1 - x 3), 0 * (x 1 - x 3) + (-1) * (x 0 - x 2)⟩
+    simp only [Int.zero_mul, Int.neg_mul, Int.one_mul]; congr 1 <;> omega
+
+private theorem dft4_rev_conj (x : Fin 4 → Int) (k : Fin 4) :
+    dft4 (cyclicRev x) k = gConj (dft4 x k) := by
+  rcases fin4_cases k with rfl | rfl | rfl | rfl
+  · change (⟨x 0 + x 3 + x 2 + x 1, 0⟩ : GaussInt) = ⟨x 0 + x 1 + x 2 + x 3, -0⟩
+    congr 1; omega
+  · change (⟨x 0 - x 2, x 1 - x 3⟩ : GaussInt) = ⟨x 0 - x 2, -(x 3 - x 1)⟩
+    congr 1; omega
+  · change (⟨x 0 - x 3 + x 2 - x 1, 0⟩ : GaussInt) = ⟨x 0 - x 1 + x 2 - x 3, -0⟩
+    congr 1; omega
+  · change (⟨x 0 - x 2, x 3 - x 1⟩ : GaussInt) = ⟨x 0 - x 2, -(x 1 - x 3)⟩
+    congr 1; omega
+
+/-- 33. Fourier eigenspace characterization of time shifts (`(-i)^{ks}`) and time reversal (`conj X`),
+        proving power-spectrum blindness and `Im X(k) = 0 <-> cyclicRev x = x`. -/
+theorem dft4_shift_phase_eigen_and_rev_conj (x : Fin 4 → Int) :
+    (∀ s k : Fin 4, dft4 (cyclicShift s x) k =
+        gMul (powNegI ⟨(k.val * s.val) % 4, Nat.mod_lt _ (by decide)⟩) (dft4 x k)) ∧
+      (∀ s k : Fin 4, power4 (cyclicShift s x) k = power4 x k) ∧
+      (∀ k : Fin 4, dft4 (cyclicRev x) k = gConj (dft4 x k)) ∧
+      (∀ k : Fin 4, power4 (cyclicRev x) k = power4 x k) ∧
+      ((∀ k : Fin 4, (dft4 x k).im = 0) ↔ (∀ t : Fin 4, cyclicRev x t = x t)) := by
+  refine ⟨dft4_shift_phase_eigen x, ?_, dft4_rev_conj x, ?_, ?_⟩
+  · intro s k
+    unfold power4
+    rw [dft4_shift_phase_eigen, gNormSq_mul, gNormSq_powNegI, Int.one_mul]
+  · intro k
+    unfold power4
+    rw [dft4_rev_conj, gNormSq_conj]
+  · constructor
+    · intro hIm t
+      have h1 := hIm 1
+      change x 3 - x 1 = 0 at h1
+      rcases fin4_cases t with rfl | rfl | rfl | rfl
+      · rfl
+      · change x 3 = x 1; omega
+      · rfl
+      · change x 1 = x 3; omega
+    · intro hSym k
+      have hk := congrArg GaussInt.im (dft4_rev_conj x k)
+      have hx : cyclicRev x = x := funext hSym
+      rw [hx] at hk
+      change (dft4 x k).im = -(dft4 x k).im at hk
+      omega
+
+private theorem gMul_comm (a b : GaussInt) : gMul a b = gMul b a := by
+  unfold gMul
+  have h1 : a.re * b.re = b.re * a.re := Int.mul_comm _ _
+  have h2 : a.im * b.im = b.im * a.im := Int.mul_comm _ _
+  have h3 : a.re * b.im = b.im * a.re := Int.mul_comm _ _
+  have h4 : a.im * b.re = b.re * a.im := Int.mul_comm _ _
+  congr 1 <;> omega
+
+private theorem gMul_assoc (a b c : GaussInt) : gMul (gMul a b) c = gMul a (gMul b c) := by
+  unfold gMul
+  dsimp only
+  simp only [Int.sub_mul, Int.mul_sub, Int.add_mul, Int.mul_add]
+  have m1 : a.re * b.re * c.re = a.re * (b.re * c.re) := Int.mul_assoc _ _ _
+  have m2 : a.im * b.im * c.re = a.im * (b.im * c.re) := Int.mul_assoc _ _ _
+  have m3 : a.re * b.im * c.im = a.re * (b.im * c.im) := Int.mul_assoc _ _ _
+  have m4 : a.im * b.re * c.im = a.im * (b.re * c.im) := Int.mul_assoc _ _ _
+  have m5 : a.re * b.re * c.im = a.re * (b.re * c.im) := Int.mul_assoc _ _ _
+  have m6 : a.im * b.im * c.im = a.im * (b.im * c.im) := Int.mul_assoc _ _ _
+  have m7 : a.re * b.im * c.re = a.re * (b.im * c.re) := Int.mul_assoc _ _ _
+  have m8 : a.im * b.re * c.re = a.im * (b.re * c.re) := Int.mul_assoc _ _ _
+  congr 1 <;> omega
+
+private theorem gConj_mul (a b : GaussInt) : gConj (gMul a b) = gMul (gConj a) (gConj b) := by
+  unfold gConj gMul
+  dsimp only
+  simp only [Int.neg_mul, Int.mul_neg, Int.neg_neg]
+  congr 1 <;> omega
+
+private theorem gMul_one_left (a : GaussInt) : gMul ⟨1, 0⟩ a = a := by
+  unfold gMul
+  dsimp only
+  simp only [Int.one_mul, Int.zero_mul, Int.sub_zero, Int.add_zero]
+
+private theorem powNegI_bispec_cancel :
+    ∀ s k1 k2 : Fin 4,
+      gMul (gMul (powNegI ⟨(k1.val * s.val) % 4, Nat.mod_lt _ (by decide)⟩)
+                 (powNegI ⟨(k2.val * s.val) % 4, Nat.mod_lt _ (by decide)⟩))
+           (gConj (powNegI ⟨((cycAdd k1 k2).val * s.val) % 4, Nat.mod_lt _ (by decide)⟩)) =
+        ⟨1, 0⟩ := by
+  decide
+
+/-- 34. Exact 3rd-order Bispectrum symmetry laws: strictly shift-invariant yet time-reversal conjugating
+        (`B_{rev x} = conj(B_x)`), so `Im B_x ≠ 0` certifies broken time-reversal symmetry up to arbitrary shifts. -/
+theorem bispectrum4_shift_inv_and_rev_conj (x : Fin 4 → Int) (k1 k2 : Fin 4) :
+    (∀ s : Fin 4, bispectrum4 (cyclicShift s x) k1 k2 = bispectrum4 x k1 k2) ∧
+      bispectrum4 (cyclicRev x) k1 k2 = gConj (bispectrum4 x k1 k2) ∧
+      (bispectrum4 (cyclicRev x) k1 k2).im = -(bispectrum4 x k1 k2).im ∧
+      ((∃ s : Fin 4, ∀ t : Fin 4, cyclicRev x t = cyclicShift s x t) →
+        (bispectrum4 x k1 k2).im = 0) := by
+  have hShift : ∀ s : Fin 4, bispectrum4 (cyclicShift s x) k1 k2 = bispectrum4 x k1 k2 := by
+    intro s
+    unfold bispectrum4
+    rw [dft4_shift_phase_eigen x s k1, dft4_shift_phase_eigen x s k2,
+        dft4_shift_phase_eigen x s (cycAdd k1 k2), gConj_mul]
+    let p1 := powNegI ⟨(k1.val * s.val) % 4, Nat.mod_lt _ (by decide)⟩
+    let p2 := powNegI ⟨(k2.val * s.val) % 4, Nat.mod_lt _ (by decide)⟩
+    let p3 := gConj (powNegI ⟨((cycAdd k1 k2).val * s.val) % 4, Nat.mod_lt _ (by decide)⟩)
+    let x1 := dft4 x k1
+    let x2 := dft4 x k2
+    let x3 := gConj (dft4 x (cycAdd k1 k2))
+    change gMul (gMul (gMul p1 x1) (gMul p2 x2)) (gMul p3 x3) = gMul (gMul x1 x2) x3
+    have h12 : gMul (gMul p1 x1) (gMul p2 x2) = gMul (gMul p1 p2) (gMul x1 x2) := by
+      rw [gMul_assoc p1 x1 (gMul p2 x2), gMul_comm x1 (gMul p2 x2)]
+      rw [gMul_assoc p2 x2 x1, gMul_comm x2 x1, ← gMul_assoc p1 p2 (gMul x1 x2)]
+    rw [h12, gMul_assoc (gMul p1 p2) (gMul x1 x2) (gMul p3 x3)]
+    rw [gMul_comm (gMul x1 x2) (gMul p3 x3), gMul_assoc p3 x3 (gMul x1 x2)]
+    rw [← gMul_assoc (gMul p1 p2) p3 (gMul x3 (gMul x1 x2))]
+    have hcan : gMul (gMul p1 p2) p3 = ⟨1, 0⟩ := powNegI_bispec_cancel s k1 k2
+    rw [hcan, gMul_one_left, gMul_comm]
+  have hRev : bispectrum4 (cyclicRev x) k1 k2 = gConj (bispectrum4 x k1 k2) := by
+    unfold bispectrum4
+    rw [dft4_rev_conj x k1, dft4_rev_conj x k2, dft4_rev_conj x (cycAdd k1 k2)]
+    rw [gConj_mul, gConj_mul]
+  have hIm : (bispectrum4 (cyclicRev x) k1 k2).im = -(bispectrum4 x k1 k2).im := by
+    rw [hRev]
+    rfl
+  refine ⟨hShift, hRev, hIm, ?_⟩
+  intro ⟨s, hs⟩
+  have hEq : cyclicRev x = cyclicShift s x := funext hs
+  have hRevIm := hIm
+  rw [hEq, congrArg GaussInt.im (hShift s)] at hRevIm
+  omega
+
+/-- 35. Exact Frequency-Time Phase-Arrow Duality: `Im B_x(1, 1) = 2 * A_3(x, 1)` for every signal `x : Fin 4 -> Int`. -/
+theorem bispectrum4_imag_eq_two_skew3 (x : Fin 4 → Int) :
+    (bispectrum4 x 1 1).im = 2 * skew3 x 1 := by
+  have hL : (bispectrum4 x 1 1).im =
+      2 * ((x 0 - x 2) * (x 3 - x 1) * (x 0 - x 1 + x 2 - x 3)) := by
+    have hcyc : cycAdd (1 : Fin 4) 1 = 2 := rfl
+    change ((gMul (gMul (dft4 x 1) (dft4 x 1)) (gConj (dft4 x (cycAdd 1 1)))).im) = _
+    rw [hcyc]
+    change (((x 0 - x 2) * (x 0 - x 2) - (x 3 - x 1) * (x 3 - x 1)) * (-0) +
+      ((x 0 - x 2) * (x 3 - x 1) + (x 3 - x 1) * (x 0 - x 2)) * (x 0 - x 1 + x 2 - x 3)) = _
+    have hc : (x 3 - x 1) * (x 0 - x 2) = (x 0 - x 2) * (x 3 - x 1) := Int.mul_comm _ _
+    have hmul : ((x 0 - x 2) * (x 3 - x 1) + (x 3 - x 1) * (x 0 - x 2)) * (x 0 - x 1 + x 2 - x 3) =
+        2 * ((x 0 - x 2) * (x 3 - x 1) * (x 0 - x 1 + x 2 - x 3)) := by
+      have h2 : (x 0 - x 2) * (x 3 - x 1) + (x 3 - x 1) * (x 0 - x 2) =
+          2 * ((x 0 - x 2) * (x 3 - x 1)) := by omega
+      rw [h2, Int.mul_assoc]
+    have hz : ((x 0 - x 2) * (x 0 - x 2) - (x 3 - x 1) * (x 3 - x 1)) * (-0) = 0 := by omega
+    rw [hz, Int.zero_add, hmul]
+  have hS : skew3 x 1 =
+      x 0 * (x 1 * x 1) - (x 0 * x 0) * x 1 +
+      (x 1 * (x 2 * x 2) - (x 1 * x 1) * x 2) +
+      (x 2 * (x 3 * x 3) - (x 2 * x 2) * x 3) +
+      (x 3 * (x 0 * x 0) - (x 3 * x 3) * x 0) := by
+    change x 0 * (x 1 * x 1) - x 0 * x 0 * x 1 +
+      (x 1 * (x 2 * x 2) - x 1 * x 1 * x 2 +
+      (x 2 * (x 3 * x 3) - x 2 * x 2 * x 3 +
+      (x 3 * (x 0 * x 0) - x 3 * x 3 * x 0 + 0))) = _
+    omega
+  have hFac : (x 0 - x 2) * (x 3 - x 1) * (x 0 - x 1 + x 2 - x 3) = skew3 x 1 := by
+    rw [hS]
+    simp only [Int.sub_mul, Int.mul_sub, Int.mul_add]
+    have c10 : x 1 * x 0 = x 0 * x 1 := Int.mul_comm _ _
+    have c20 : x 2 * x 0 = x 0 * x 2 := Int.mul_comm _ _
+    have c21 : x 2 * x 1 = x 1 * x 2 := Int.mul_comm _ _
+    have c30 : x 3 * x 0 = x 0 * x 3 := Int.mul_comm _ _
+    have c31 : x 3 * x 1 = x 1 * x 3 := Int.mul_comm _ _
+    have c32 : x 3 * x 2 = x 2 * x 3 := Int.mul_comm _ _
+    have t01 : x 0 * x 3 * x 0 = x 3 * (x 0 * x 0) := by rw [Int.mul_assoc, c30, ← Int.mul_assoc, Int.mul_comm (x 0 * x 0) (x 3)]
+    have t02 : x 0 * x 1 * x 0 = x 0 * x 0 * x 1 := by rw [Int.mul_assoc, c10, ← Int.mul_assoc]
+    have t03 : x 0 * x 3 * x 1 = x 0 * (x 1 * x 3) := by rw [Int.mul_assoc, c31]
+    have t04 : x 0 * x 1 * x 1 = x 0 * (x 1 * x 1) := Int.mul_assoc _ _ _
+    have t05 : x 0 * x 3 * x 2 = x 0 * (x 2 * x 3) := by rw [Int.mul_assoc, c32]
+    have t06 : x 0 * x 1 * x 2 = x 0 * (x 1 * x 2) := Int.mul_assoc _ _ _
+    have t07 : x 0 * x 3 * x 3 = x 0 * (x 3 * x 3) := Int.mul_assoc _ _ _
+    have t08 : x 0 * x 1 * x 3 = x 0 * (x 1 * x 3) := Int.mul_assoc _ _ _
+    have t09 : x 2 * x 3 * x 0 = x 0 * (x 2 * x 3) := by rw [Int.mul_assoc, c30, ← Int.mul_assoc, c20, Int.mul_assoc]
+    have t10 : x 2 * x 1 * x 0 = x 0 * (x 1 * x 2) := by rw [Int.mul_assoc, c10, ← Int.mul_assoc, c20, Int.mul_assoc, c21]
+    have t11 : x 2 * x 3 * x 1 = x 1 * (x 2 * x 3) := by rw [Int.mul_assoc, c31, ← Int.mul_assoc, c21, Int.mul_assoc]
+    have t12 : x 2 * x 1 * x 1 = x 1 * x 1 * x 2 := by rw [Int.mul_assoc, Int.mul_comm (x 2) (x 1 * x 1)]
+    have t13 : x 2 * x 3 * x 2 = x 2 * x 2 * x 3 := by rw [Int.mul_assoc, c32, ← Int.mul_assoc]
+    have t14 : x 2 * x 1 * x 2 = x 1 * (x 2 * x 2) := by rw [c21, Int.mul_assoc]
+    have t15 : x 2 * x 3 * x 3 = x 2 * (x 3 * x 3) := Int.mul_assoc _ _ _
+    have t16 : x 2 * x 1 * x 3 = x 1 * (x 2 * x 3) := by rw [c21, Int.mul_assoc]
+    have t17 : x 3 * x 3 * x 0 = x 0 * (x 3 * x 3) := Int.mul_comm _ _
+    rw [t01, t02, t03, t04, t05, t06, t07, t08, t09, t10, t11, t12, t13, t14, t15, t16, t17]
+    omega
+  rw [hL, hFac]
+
+/-- 36. Minimal Time-Reversal Phase-Arrow Witness (`N = 4` & `N = 3`):
+        `x = (1, 2, 0, 0)` vs `rev(x) = (1, 0, 0, 2)` share IDENTICAL DFT power spectrum `(9, 5, 1, 5)`
+        and IDENTICAL 2nd-order autocorrelation `(5, 2, 0, 2)`, yet strictly break symmetry in
+        3rd-order Bispectrum (`Im B_x(1,1) = +4 ≠ -4 = Im B_{rev x}(1,1)`) and 3rd-order skewness (`+2 ≠ -2`). -/
+theorem time_reversal_phase_arrow_witness :
+    let x4 : Fin 4 → Int := fun t => match t.val with | 0 => 1 | 1 => 2 | _ => 0
+    let x3 : Fin 3 → Int := fun t => match t.val with | 0 => 1 | 1 => 2 | _ => 0
+    (∀ k : Fin 4, power4 x4 k = power4 (cyclicRev x4) k) ∧
+      (∀ τ : Fin 4, cyclicAutocorr x4 τ = cyclicAutocorr (cyclicRev x4) τ) ∧
+      (bispectrum4 x4 1 1).im = 4 ∧
+      (bispectrum4 (cyclicRev x4) 1 1).im = -4 ∧
+      (bispectrum4 x4 1 1).im ≠ (bispectrum4 (cyclicRev x4) 1 1).im ∧
+      skew3 x4 1 = 2 ∧
+      skew3 (cyclicRev x4) 1 = -2 ∧
+      (¬ ∃ s : Fin 4, ∀ t : Fin 4, cyclicRev x4 t = cyclicShift s x4 t) ∧
+      (∀ τ : Fin 3, cyclicAutocorr x3 τ = cyclicAutocorr (cyclicRev x3) τ) ∧
+      skew3 x3 1 = 2 ∧
+      skew3 (cyclicRev x3) 1 = -2 := by
+  intro x4 x3
+  have hPow : ∀ k : Fin 4, power4 x4 k = power4 (cyclicRev x4) k := by decide
+  have hAut4 : ∀ τ : Fin 4, cyclicAutocorr x4 τ = cyclicAutocorr (cyclicRev x4) τ := by decide
+  have hB1 : (bispectrum4 x4 1 1).im = 4 := by decide
+  have hB2 : (bispectrum4 (cyclicRev x4) 1 1).im = -4 := by decide
+  have hBne : (bispectrum4 x4 1 1).im ≠ (bispectrum4 (cyclicRev x4) 1 1).im := by decide
+  have hS1 : skew3 x4 1 = 2 := by decide
+  have hS2 : skew3 (cyclicRev x4) 1 = -2 := by decide
+  have hNoShift : ¬ ∃ s : Fin 4, ∀ t : Fin 4, cyclicRev x4 t = cyclicShift s x4 t := by
+    intro hRev
+    have hZero := skew3_zero_of_shift_reversible x4 1 hRev
+    omega
+  have hAut3 : ∀ τ : Fin 3, cyclicAutocorr x3 τ = cyclicAutocorr (cyclicRev x3) τ := by decide
+  have hS3_1 : skew3 x3 1 = 2 := by decide
+  have hS3_2 : skew3 (cyclicRev x3) 1 = -2 := by decide
+  exact ⟨hPow, hAut4, hB1, hB2, hBne, hS1, hS2, hNoShift, hAut3, hS3_1, hS3_2⟩
+
 end Math.AdditiveSpectrum
