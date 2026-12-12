@@ -1787,4 +1787,227 @@ theorem time_reversal_phase_arrow_witness :
   have hS3_2 : skew3 (cyclicRev x3) 1 = -2 := by decide
   exact ⟨hPow, hAut4, hB1, hB2, hBne, hS1, hS2, hNoShift, hAut3, hS3_1, hS3_2⟩
 
+/-! ## Bridge F: Arbitrary-Depth Holographic Error-Correction Bulk Dimension (`RT 2^L` Min-Cut Hierarchy) -/
+
+/-- Exact binary boundary mask on a ternary holographic tree of bulk depth `L` (`3^L` boundary leaves). -/
+inductive HoloMask : Nat → Type
+  | leaf (b : Bool) : HoloMask 0
+  | node {L : Nat} (b0 b1 b2 : HoloMask L) : HoloMask (L + 1)
+
+/-- Total boundary leaves `3^L` at holographic depth `L`. -/
+def holoLeaves : {L : Nat} → HoloMask L → Nat
+  | 0, .leaf _ => 1
+  | _ + 1, .node a b c => holoLeaves a + holoLeaves b + holoLeaves c
+
+/-- Number of un-erased (`true`) boundary leaves in mask `t`. -/
+def holoKeep : {L : Nat} → HoloMask L → Nat
+  | 0, .leaf b => if b then 1 else 0
+  | _ + 1, .node a b c => holoKeep a + holoKeep b + holoKeep c
+
+/-- Complementary boundary mask flipping every physical shard. -/
+def holoCompl : {L : Nat} → HoloMask L → HoloMask L
+  | 0, .leaf b => .leaf (!b)
+  | _ + 1, .node a b c => .node (holoCompl a) (holoCompl b) (holoCompl c)
+
+/-- Number of erased (`false`) boundary leaves in mask `t`. -/
+def holoErase {L : Nat} (t : HoloMask L) : Nat :=
+  holoKeep (holoCompl t)
+
+/-- Bulk entanglement-wedge reconstructibility (`>= 2` of `3` surviving sub-branches recursively). -/
+def holoInWedge : {L : Nat} → HoloMask L → Bool
+  | 0, .leaf b => b
+  | _ + 1, .node a b c =>
+    match holoInWedge a, holoInWedge b, holoInWedge c with
+    | true, true, _ => true
+    | true, _, true => true
+    | _, true, true => true
+    | _, _, _ => false
+
+/-- Pointwise inclusion partial order `t1 ⊆ t2` on boundary masks of depth `L`. -/
+def holoLe : {L : Nat} → HoloMask L → HoloMask L → Prop
+  | 0, .leaf b1, .leaf b2 => b1 = true → b2 = true
+  | _ + 1, .node a1 b1 c1, .node a2 b2 c2 => holoLe a1 a2 ∧ holoLe b1 b2 ∧ holoLe c1 c2
+
+/-- Completely erased depth-`L` subtree (`0` surviving boundary shards). -/
+def holoAllFalse : (L : Nat) → HoloMask L
+  | 0 => .leaf false
+  | L + 1 => .node (holoAllFalse L) (holoAllFalse L) (holoAllFalse L)
+
+/-- Canonical Ryu-Takayanagi minimum-cut surviving mask of size `2^L` (`2/3` recursion). -/
+def rtMinCutMask : (L : Nat) → HoloMask L
+  | 0 => .leaf true
+  | L + 1 => .node (rtMinCutMask L) (rtMinCutMask L) (holoAllFalse L)
+
+/-- Same-cardinality (`2^L`) boundary mask concentrated in a single sub-branch (`1/3`, outside wedge). -/
+def subBranchOnlyMask (L : Nat) : HoloMask (L + 1) :=
+  .node (rtMinCutMask L) (holoAllFalse L) (holoAllFalse L)
+
+private theorem holoLeaves_eq_pow3_aux : ∀ {L : Nat} (t : HoloMask L), holoLeaves t = 3 ^ L
+  | 0, .leaf _ => rfl
+  | L + 1, .node a b c => by
+    simp only [holoLeaves]
+    rw [holoLeaves_eq_pow3_aux a, holoLeaves_eq_pow3_aux b, holoLeaves_eq_pow3_aux c, Nat.pow_succ 3 L]
+    omega
+
+private theorem holoKeep_add_erase_aux :
+    ∀ {L : Nat} (t : HoloMask L), holoKeep t + holoErase t = 3 ^ L
+  | 0, .leaf b => by
+    unfold holoErase
+    cases b <;> decide
+  | L + 1, .node a b c => by
+    unfold holoErase
+    simp only [holoCompl, holoKeep]
+    have iha := holoKeep_add_erase_aux a
+    have ihb := holoKeep_add_erase_aux b
+    have ihc := holoKeep_add_erase_aux c
+    unfold holoErase at iha ihb ihc
+    rw [Nat.pow_succ 3 L]
+    omega
+
+/-- 37. Every depth-`L` holographic mask covers exactly `3^L` physical boundary shards (`keep + erase = 3^L`). -/
+theorem holo_leaves_eq_pow3 : ∀ {L : Nat} (t : HoloMask L),
+    holoLeaves t = 3 ^ L ∧ holoKeep t + holoErase t = 3 ^ L :=
+  fun t => ⟨holoLeaves_eq_pow3_aux t, holoKeep_add_erase_aux t⟩
+
+private theorem holoInWedge_compl_aux :
+    ∀ {L : Nat} (t : HoloMask L), holoInWedge (holoCompl t) = !holoInWedge t
+  | 0, .leaf b => by
+    cases b <;> rfl
+  | _ + 1, .node a b c => by
+    simp only [holoCompl, holoInWedge, holoInWedge_compl_aux a, holoInWedge_compl_aux b,
+      holoInWedge_compl_aux c]
+    cases holoInWedge a <;> cases holoInWedge b <;> cases holoInWedge c <;> rfl
+
+/-- 38. Exact Entanglement-Wedge Complementarity & No-Cloning: `B` recovers bulk iff `B^c` fails. -/
+theorem holo_wedge_self_dual_no_cloning : ∀ {L : Nat} (t : HoloMask L),
+    holoInWedge (holoCompl t) = !holoInWedge t ∧
+      ¬ (holoInWedge t = true ∧ holoInWedge (holoCompl t) = true) := by
+  intro L t
+  have hC := holoInWedge_compl_aux t
+  refine ⟨hC, ?_⟩
+  rw [hC]
+  cases holoInWedge t <;> simp
+
+/-- 39. Entanglement-Wedge Subregion Duality Monotonicity: enlarging boundary support preserves bulk recovery. -/
+theorem holo_wedge_monotone : ∀ {L : Nat} {t1 t2 : HoloMask L},
+    holoLe t1 t2 → holoInWedge t1 = true → holoInWedge t2 = true
+  | 0, .leaf b1, .leaf b2, hLe, hIn => hLe hIn
+  | _ + 1, .node a1 b1 c1, .node a2 b2 c2, hLe, hIn => by
+    simp only [holoLe] at hLe
+    rcases hLe with ⟨ha, hb, hc⟩
+    simp only [holoInWedge] at hIn ⊢
+    cases ha1 : holoInWedge a1 <;> cases hb1 : holoInWedge b1 <;> cases hc1 : holoInWedge c1 <;>
+      simp only [ha1, hb1, hc1] at hIn
+    · contradiction
+    · contradiction
+    · contradiction
+    · have hb2 := holo_wedge_monotone hb hb1
+      have hc2 := holo_wedge_monotone hc hc1
+      cases holoInWedge a2 <;> simp [hb2, hc2]
+    · contradiction
+    · have ha2 := holo_wedge_monotone ha ha1
+      have hc2 := holo_wedge_monotone hc hc1
+      cases holoInWedge b2 <;> simp [ha2, hc2]
+    · have ha2 := holo_wedge_monotone ha ha1
+      have hb2 := holo_wedge_monotone hb hb1
+      simp [ha2, hb2]
+    · have ha2 := holo_wedge_monotone ha ha1
+      have hb2 := holo_wedge_monotone hb hb1
+      simp [ha2, hb2]
+
+private theorem holoKeep_ge_pow2_aux :
+    ∀ {L : Nat} (t : HoloMask L), holoInWedge t = true → 2 ^ L ≤ holoKeep t
+  | 0, .leaf b, hIn => by
+    cases b
+    · contradiction
+    · decide
+  | L + 1, .node a b c, hIn => by
+    simp only [holoKeep]
+    simp only [holoInWedge] at hIn
+    rw [Nat.pow_succ 2 L]
+    cases ha : holoInWedge a <;> cases hb : holoInWedge b <;> cases hc : holoInWedge c <;>
+      simp only [ha, hb, hc] at hIn
+    · contradiction
+    · contradiction
+    · contradiction
+    · have hbK := holoKeep_ge_pow2_aux b hb
+      have hcK := holoKeep_ge_pow2_aux c hc
+      omega
+    · contradiction
+    · have haK := holoKeep_ge_pow2_aux a ha
+      have hcK := holoKeep_ge_pow2_aux c hc
+      omega
+    · have haK := holoKeep_ge_pow2_aux a ha
+      have hbK := holoKeep_ge_pow2_aux b hb
+      omega
+    · have haK := holoKeep_ge_pow2_aux a ha
+      have hbK := holoKeep_ge_pow2_aux b hb
+      omega
+
+/-- 40. Ryu-Takayanagi Depth Horizon: bulk reconstruction at depth `L` requires `≥ 2^L` surviving shards. -/
+theorem holo_depth_horizon_lower_bound : ∀ {L : Nat} (t : HoloMask L),
+    (holoInWedge t = true → 2 ^ L ≤ holoKeep t) ∧
+      (holoKeep t < 2 ^ L → holoInWedge t = false) := by
+  intro L t
+  have hGe := holoKeep_ge_pow2_aux t
+  refine ⟨hGe, ?_⟩
+  intro hLt
+  cases hW : holoInWedge t
+  · rfl
+  · have hK := hGe hW
+    omega
+
+/-- 41. Depth-Indexed Erasure Recovery Guarantee: any erasure pattern strictly below `2^L` recovers bulk. -/
+theorem holo_depth_erasure_recovery_guarantee {L : Nat} (t : HoloMask L)
+    (hEr : holoErase t < 2 ^ L) :
+    holoInWedge t = true := by
+  cases hW : holoInWedge t
+  · have hComp := (holo_wedge_self_dual_no_cloning t).1
+    rw [hW] at hComp
+    have hGe := (holo_depth_horizon_lower_bound (holoCompl t)).1 hComp
+    change 2 ^ L ≤ holoErase t at hGe
+    omega
+  · rfl
+
+private theorem holoKeep_allFalse (L : Nat) : holoKeep (holoAllFalse L) = 0 := by
+  induction L with
+  | zero => rfl
+  | succ L ih =>
+    simp only [holoAllFalse, holoKeep, ih]
+
+private theorem holoInWedge_allFalse (L : Nat) : holoInWedge (holoAllFalse L) = false := by
+  induction L with
+  | zero => rfl
+  | succ L ih =>
+    simp only [holoAllFalse, holoInWedge, ih]
+
+private theorem holoKeep_rtMinCut (L : Nat) : holoKeep (rtMinCutMask L) = 2 ^ L := by
+  induction L with
+  | zero => rfl
+  | succ L ih =>
+    simp only [rtMinCutMask, holoKeep, ih, holoKeep_allFalse, Nat.pow_succ 2 L]
+    omega
+
+private theorem holoInWedge_rtMinCut (L : Nat) : holoInWedge (rtMinCutMask L) = true := by
+  induction L with
+  | zero => rfl
+  | succ L ih =>
+    simp only [rtMinCutMask, holoInWedge, ih, holoInWedge_allFalse]
+
+/-- 42. Exact RT Min-Cut Sharpness (`2^L`) and Depth-Capacity Hierarchy (`L1 < L2 => 2^L1 < 2^L2`),
+        contrasting a reconstructible RT-minimal `2^L` set with an equal-size non-reconstructible subset. -/
+theorem holo_rt_mincut_sharp_and_depth_separation (L : Nat) :
+    holoLeaves (rtMinCutMask L) = 3 ^ L ∧
+      holoKeep (rtMinCutMask L) = 2 ^ L ∧
+      holoInWedge (rtMinCutMask L) = true ∧
+      holoKeep (subBranchOnlyMask L) = 2 ^ L ∧
+      holoInWedge (subBranchOnlyMask L) = false ∧
+      (∀ L1 L2 : Nat, L1 < L2 → 2 ^ L1 < 2 ^ L2) := by
+  refine ⟨(holo_leaves_eq_pow3 (rtMinCutMask L)).1, holoKeep_rtMinCut L, holoInWedge_rtMinCut L, ?_, ?_, ?_⟩
+  · simp only [subBranchOnlyMask, holoKeep, holoKeep_rtMinCut, holoKeep_allFalse]
+    omega
+  · simp only [subBranchOnlyMask, holoInWedge, holoInWedge_rtMinCut, holoInWedge_allFalse]
+  · intro L1 L2 hLt
+    exact Nat.pow_lt_pow_right (by decide : 1 < 2) hLt
+
 end Math.AdditiveSpectrum
