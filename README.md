@@ -65,6 +65,7 @@ Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `
 [redacted historical line]
 | **Distill** | `make distill` | `experiments/math_mdl_distill.py`: `0` dead struct fields, `0` unused hypotheses, `.infp v2` SHA-256 decode + isolated `Challenge` replay |
 | **SMT2** | `z3 proofs/math_falsify.smt2` | 19 QF_LIA decidability, anti-vacuity, LP duality, UG frustration, twin prime mod-6, K3 Hodge Euler, 2D Gram congruence, Walsh butterfly, $\mathfrak{su}(2)$ Casimir spacing, $\mathbb{F}_3^n$ zero-3AP & theory-falsification checks |
+| **CEGAR** | `python3 tools/cegar_boundary_probe.py --selftest` | Shared pure-stdlib CEGAR counterexample-attribution loop & `searu_hybrid_ascent_int` monotone discrete-continuous ascent helper |
 
 ---
 
