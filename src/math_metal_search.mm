@@ -135,7 +135,6 @@ struct MetalCtx {
 bool load_shader_source(const char *argv0, NSString * __autoreleasing *out_src) {
     std::vector<std::string> candidates = {
         "shaders/combinatorial_search.metal",
-        "/path/to/user/Documents/nature/MATH/shaders/combinatorial_search.metal",
     };
     if (argv0 != nullptr) {
         std::string p(argv0);
