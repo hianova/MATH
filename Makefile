@@ -318,6 +318,7 @@ test: $(MATH_BIN) gate2 gate3 gate4
 	$(CC) $(C17_RING0_FLAGS) -c tests/test_ring0_headers.c -o build/test_ring0_headers_r0.o
 	cc -std=c17 -Wall -Wextra -Werror -Iinclude -isystem $(FLOW_DIR)/core -isystem $(FLOW_DIR)/sdk tests/test_ring0_headers.c -o build/test_ring0_headers
 	./build/test_ring0_headers
+	$(PYTHON) tools/cegar_boundary_probe.py --selftest
 
 distill: $(OLEANS)
 	@echo "[INFO-Distill] Auditing dead fields, unused hypotheses, .infp v2 codec & isolated Challenge replay"
