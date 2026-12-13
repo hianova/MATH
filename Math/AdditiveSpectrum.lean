@@ -3,10 +3,10 @@
   ==========================================================================================================
   Pure-`Init` Lean 4.36.0 (`0 sorry`, `0 axiom`, zero Mathlib, zero `native_decide`).
   Imports `Math.MillenniumAndPrimes` (giving access to `Math.Knot3D`, `Math.LieAlgebra`,
-[redacted historical line]
+  `Math.Combinatorics`, and `Math.Algebra`).
 
   Three cross-domain pillars:
-[redacted historical line]
+    A. Walsh-Hadamard & Parseval (`Combinatorics x Algebra`):
        - Exact recursive Walsh-Hadamard transform over `Fin (2^n) -> Int`
        - Exact butterfly energy conservation `(x+y)^2 + (x-y)^2 = 2*(x^2 + y^2)`
        - General `n`-bit Walsh-Parseval Identity by induction on `n`
@@ -125,7 +125,7 @@ private theorem sq_nonneg (x : Int) : 0 ≤ x * x := by
     simpa [Int.neg_mul, Int.mul_neg, Int.neg_neg] using hm
 
 
-[redacted historical line]
+/-! ## Bridge A: Walsh-Hadamard Transform & Parseval Identity (`Combinatorics x Algebra`) -/
 
 /-- Lower-half restriction `x ↦ f(0, x)` of a function on `{0, 1}^{n+1}`. -/
 def half0 {n : Nat} (f : Fin (2 ^ (n + 1)) → Int) : Fin (2 ^ n) → Int :=

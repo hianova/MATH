@@ -2,14 +2,14 @@
   Math.FiniteForm — Pillar 13: General Finite-Dimensional Bilinear Forms, Congruence & Alternating Chain Complexes
   =================================================================================================================
   Pure Lean 4.36.0 formalization (`Init` only, zero Mathlib, zero `sorry`, zero `axiom`, zero `native_decide`).
-[redacted historical line]
+  Unifies the `Lattice <-> Homology <-> Knot3D` (and `Algebra`) wormhole into a
   dimension-generic engine over `Fin m -> Fin n -> Int`:
     1. General finite-dimensional vector/matrix algebra (`matVec`, `matMul`, `matTranspose`, `matId`, `quadFormN`),
        bilinearity, transpose adjointness (`<u, A v> = <A^T u, v>`), and general `n x n` Gram congruence
-       `v^T (U^T Q U) v = (U v)^T Q (U v)` generalizing 2x2 `hawk_quadform_congruence`.
+       `v^T (U^T Q U) v = (U v)^T Q (U v)` generalizing 2x2 `quadform2_congruence`.
     2. General `d`-dimensional alternating Euler-Poincare Theorem over `GradedComplex d` (`Fin (d + 1)`),
        generalizing `Math.Homology.Chain5`, plus `d1 * d2 = 0` chain-complex composition annihilation.
-[redacted historical line]
+    3. Exact bridge theorems linking `Math.Algebra.Mat2`, `Math.Algebra.quadForm2`,
        `Math.Lattice.e8Entry` / `e8Quad`, `Math.Homology.tetraD1` / `tetraD2` / `Chain5`,
        and `Math.Knot3D.Seifert2` symmetrized forms `V + V^T` / `seifertSymDet`.
 -/
@@ -23,7 +23,6 @@ open Math.Algebra
 open Math.Lattice
 open Math.Homology
 open Math.Knot3D
-[redacted historical line]
 
 /-! ## 1. General Finite-Dimensional Vector & Matrix Primitives -/
 
@@ -523,7 +522,7 @@ theorem chain_boundary_sq_zero {m k n : Nat} (d1 : Fin m → Fin k → Int) (d2 
   exact sumFin_zero_eq
 
 
-[redacted historical line]
+/-! ## 3. Concrete Bridge Theorems (`Algebra`, `Lattice`, `Homology`, `Knot3D`) -/
 
 /-- Embed `Math.Algebra.Mat2` into `Fin 2 -> Fin 2 -> Int`. -/
 def mat2ToFin2 (m : Mat2) : Fin 2 → Fin 2 → Int :=

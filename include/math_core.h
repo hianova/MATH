@@ -86,12 +86,9 @@ extern "C" {
 #define MATH_PERM_ID4              UINT32_C(4)
 #define MATH_PERM_COUNT            UINT32_C(5)
 
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
 #define MATH_TIER_MILLENNIUM       UINT32_C(5)
 #define MATH_TIER_NUMBERPHILE      UINT32_C(6)
-#define MATH_FRONTIER_COUNT        UINT32_C(19)
+#define MATH_FRONTIER_COUNT        UINT32_C(8)
 
 typedef struct {
     uint32_t rows;
@@ -190,34 +187,6 @@ typedef struct {
 } math_perm_det_res_t;
 
 typedef struct {
-    uint64_t p;
-    uint64_t q;
-    uint64_t n;
-    uint64_t phi;
-    uint64_t e;
-    uint64_t d;
-    uint64_t msg;
-    uint64_t cipher;
-    uint64_t recovered;
-    uint32_t roundtrip_ok;
-    uint32_t pad;
-} math_rsa_res_t;
-
-typedef struct {
-    uint8_t input[4];
-    uint8_t mixed[4];
-    uint8_t unmixed[4];
-    uint32_t roundtrip_ok;
-[redacted historical line]
-
-typedef struct {
-    uint32_t input[4];
-    uint32_t mixed[4];
-    uint32_t unmixed[4];
-    uint32_t roundtrip_ok;
-} math_chacha_res_t;
-
-typedef struct {
     uint64_t start_n;
     uint64_t peak_val;
     uint32_t steps;
@@ -275,15 +244,6 @@ void math_arena_record_atlas(MathArenaMap *map, uint32_t slot_idx, const math_kn
                              const math_lie_res_t *lr, const math_perm_det_res_t *pr,
                              uint32_t quadrant);
 
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-uint64_t math_modmul_u64(uint64_t a, uint64_t b, uint64_t mod);
-uint64_t math_modpow_u64(uint64_t base, uint64_t exp, uint64_t mod);
-[redacted historical line]
 int math_collatz_steps(uint64_t n, uint32_t max_steps, math_collatz_res_t *out);
 uint32_t math_is_prime_u64(uint64_t n);
 int math_goldbach_split(uint64_t even_n, math_goldbach_res_t *out);

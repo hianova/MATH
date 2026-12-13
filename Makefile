@@ -36,7 +36,6 @@ OLEANS := \
 	build/lean/Math/Knot3D.olean \
 	build/lean/Math/LieAlgebra.olean \
 	build/lean/Math/Combinatorics.olean \
-[redacted historical line]
 	build/lean/Math/MillenniumAndPrimes.olean \
 	build/lean/Math/FiniteForm.olean \
 	build/lean/Math/AdditiveSpectrum.olean \
@@ -89,11 +88,7 @@ build/lean/Math/Combinatorics.olean: Math/Combinatorics.lean build/lean/Math/Alg
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
-[redacted historical line]
-	@mkdir -p build/lean/Math
-	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
-
-[redacted historical line]
+build/lean/Math/MillenniumAndPrimes.olean: Math/MillenniumAndPrimes.lean build/lean/Math/Combinatorics.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
@@ -169,7 +164,6 @@ MATH_SUBMODS := \
 	Knot3D \
 	LieAlgebra \
 	Combinatorics \
-[redacted historical line]
 	MillenniumAndPrimes \
 	FiniteForm \
 	AdditiveSpectrum \
@@ -262,7 +256,7 @@ endif
 	@echo "[Gate 4] PASS"
 
 gate5: $(MATH_BIN) lean
-	@echo "[Gate 5] Independent Python exact oracle + 11x Lean certificate replay"
+	@echo "[Gate 5] Independent Python exact oracle + 9x Lean certificate replay"
 	$(PYTHON) oracles/verify_math_oracle.py
 
 gate7: $(MATH_BIN)
@@ -282,12 +276,10 @@ gate7: $(MATH_BIN)
 	./$(MATH_BIN) classify-lie --type e8 --out-json build/replay2/e8lie.json >/dev/null
 	./$(MATH_BIN) compare-perm-det --preset j6 --out-json build/replay1/j6.json >/dev/null
 	./$(MATH_BIN) compare-perm-det --preset j6 --out-json build/replay2/j6.json >/dev/null
-[redacted historical line]
-[redacted historical line]
 	./$(MATH_BIN) check-nt --mode collatz --n 27 --out-json build/replay1/collatz.json >/dev/null
 	./$(MATH_BIN) check-nt --mode collatz --n 27 --out-json build/replay2/collatz.json >/dev/null
-	./$(MATH_BIN) classify-frontier --id 16 --out-json build/replay1/rh.json >/dev/null
-	./$(MATH_BIN) classify-frontier --id 16 --out-json build/replay2/rh.json >/dev/null
+	./$(MATH_BIN) classify-frontier --id 0 --out-json build/replay1/rh.json >/dev/null
+	./$(MATH_BIN) classify-frontier --id 0 --out-json build/replay2/rh.json >/dev/null
 	./$(MATH_BIN) check-walsh 0356 --out-json build/replay1/walsh.json >/dev/null
 	./$(MATH_BIN) check-walsh 0356 --out-json build/replay2/walsh.json >/dev/null
 	./$(MATH_BIN) check-capset --n 5 --out-json build/replay1/capset5.json >/dev/null
@@ -299,7 +291,6 @@ gate7: $(MATH_BIN)
 	cmp -s build/replay1/trefoil.json build/replay2/trefoil.json
 	cmp -s build/replay1/e8lie.json build/replay2/e8lie.json
 	cmp -s build/replay1/j6.json build/replay2/j6.json
-	cmp -s build/replay1/chacha.json build/replay2/chacha.json
 	cmp -s build/replay1/collatz.json build/replay2/collatz.json
 	cmp -s build/replay1/rh.json build/replay2/rh.json
 	cmp -s build/replay1/walsh.json build/replay2/walsh.json

@@ -31,16 +31,8 @@ static math_u128 math_abs_i128_u128(math_i128 v) {
     return flow_abs_i128_u128(v);
 }
 
-static math_u128 math_udivmod_u128(math_u128 num, math_u128 den, math_u128 *rem_out) {
-    return flow_udivmod_u128(num, den, rem_out);
-}
-
 static math_i128 math_sdiv_i128(math_i128 a, math_i128 b) {
     return flow_sdiv_i128(a, b);
-}
-
-static math_i128 math_smod_i128(math_i128 a, math_i128 b) {
-    return flow_smod_i128(a, b);
 }
 
 static math_u128 math_gcd_u128(math_u128 a, math_u128 b) {
@@ -1079,210 +1071,8 @@ void math_arena_record_atlas(MathArenaMap *map, uint32_t slot_idx, const math_kn
 }
 
 /* ============================================================================
-[redacted historical line]
+ * Pure-Math Frontier Atlas Ring-0 Kernels (Collatz, Goldbach, Twin Primes)
  * ============================================================================ */
-
-[redacted historical line]
-    uint8_t hi = (uint8_t)(a & UINT8_C(0x80));
-    uint8_t sh = (uint8_t)((uint32_t)a << 1U);
-    if (hi != UINT8_C(0)) {
-        sh = (uint8_t)(sh ^ UINT8_C(0x1b));
-    }
-    return sh;
-}
-
-[redacted historical line]
-    uint8_t x = a;
-    uint8_t y = b;
-    uint8_t acc = UINT8_C(0);
-    for (uint32_t i = 0U; i < 8U; i++) {
-        if ((y & UINT8_C(1)) != UINT8_C(0)) {
-            acc = (uint8_t)(acc ^ x);
-        }
-[redacted historical line]
-        y = (uint8_t)(y >> 1U);
-    }
-    return acc;
-}
-
-[redacted historical line]
-    if (in_col == NULL || out == NULL) {
-        return -1;
-    }
-    math_memzero(out, sizeof(*out));
-    for (uint32_t i = 0U; i < 4U; i++) {
-        out->input[i] = in_col[i];
-    }
-    uint32_t a = (uint32_t)in_col[0];
-    uint32_t b = (uint32_t)in_col[1];
-    uint32_t c = (uint32_t)in_col[2];
-    uint32_t d = (uint32_t)in_col[3];
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-
-    uint8_t m0 = out->mixed[0];
-    uint8_t m1 = out->mixed[1];
-    uint8_t m2 = out->mixed[2];
-    uint8_t m3 = out->mixed[3];
-    out->unmixed[0] =
-[redacted historical line]
-[redacted historical line]
-    out->unmixed[1] =
-[redacted historical line]
-[redacted historical line]
-    out->unmixed[2] =
-[redacted historical line]
-[redacted historical line]
-    out->unmixed[3] =
-[redacted historical line]
-[redacted historical line]
-
-    uint32_t ok = 1U;
-    for (uint32_t i = 0U; i < 4U; i++) {
-        if (out->unmixed[i] != out->input[i]) {
-            ok = 0U;
-        }
-    }
-    out->roundtrip_ok = ok;
-    return 0;
-}
-
-static uint32_t rotl32_gpr(uint32_t x, uint32_t n) {
-    return (x << n) | (x >> (32U - n));
-}
-
-static uint32_t rotr32_gpr(uint32_t x, uint32_t n) {
-    return (x >> n) | (x << (32U - n));
-}
-
-[redacted historical line]
-    if (st == NULL) {
-        return;
-    }
-    st[0] += st[1];
-    st[3] = rotl32_gpr(st[3] ^ st[0], 16U);
-    st[2] += st[3];
-    st[1] = rotl32_gpr(st[1] ^ st[2], 12U);
-    st[0] += st[1];
-    st[3] = rotl32_gpr(st[3] ^ st[0], 8U);
-    st[2] += st[3];
-    st[1] = rotl32_gpr(st[1] ^ st[2], 7U);
-}
-
-[redacted historical line]
-    if (st == NULL) {
-        return;
-    }
-    st[1] = rotr32_gpr(st[1], 7U) ^ st[2];
-    st[2] -= st[3];
-    st[3] = rotr32_gpr(st[3], 8U) ^ st[0];
-    st[0] -= st[1];
-    st[1] = rotr32_gpr(st[1], 12U) ^ st[2];
-    st[2] -= st[3];
-    st[3] = rotr32_gpr(st[3], 16U) ^ st[0];
-    st[0] -= st[1];
-}
-
-[redacted historical line]
-    uint32_t x = (uint32_t)row5 & UINT32_C(0x1f);
-    uint32_t out = UINT32_C(0);
-    for (uint32_t i = 0U; i < 5U; i++) {
-        uint32_t i1 = (i + 1U >= 5U) ? (i + 1U - 5U) : (i + 1U);
-        uint32_t i2 = (i + 2U >= 5U) ? (i + 2U - 5U) : (i + 2U);
-        uint32_t b0 = (x >> i) & UINT32_C(1);
-        uint32_t b1 = (x >> i1) & UINT32_C(1);
-        uint32_t b2 = (x >> i2) & UINT32_C(1);
-        uint32_t yi = b0 ^ ((b1 ^ UINT32_C(1)) & b2);
-        out |= (yi << i);
-    }
-    return (uint8_t)out;
-}
-
-[redacted historical line]
-    uint32_t seen = 0U;
-    for (uint32_t x = 0U; x < 32U; x++) {
-[redacted historical line]
-        uint32_t bit = UINT32_C(1) << (uint32_t)y;
-        if ((seen & bit) != 0U) {
-            return 0U;
-        }
-        seen |= bit;
-    }
-    return (seen == UINT32_C(0xffffffff)) ? 1U : 0U;
-}
-
-uint64_t math_modmul_u64(uint64_t a, uint64_t b, uint64_t mod) {
-    if (mod == UINT64_C(0)) {
-        return UINT64_C(0);
-    }
-    math_u128 prod = (math_u128)a * (math_u128)b;
-    math_u128 rem = 0;
-    (void)math_udivmod_u128(prod, (math_u128)mod, &rem);
-    return (uint64_t)rem;
-}
-
-uint64_t math_modpow_u64(uint64_t base, uint64_t exp, uint64_t mod) {
-    if (mod <= UINT64_C(1)) {
-        return UINT64_C(0);
-    }
-    uint64_t rem_base = UINT64_C(0);
-    (void)math_udivmod_u64(base, mod, &rem_base);
-    uint64_t res = UINT64_C(1);
-    uint64_t cur = rem_base;
-    uint64_t e = exp;
-    while (e > UINT64_C(0)) {
-        if ((e & UINT64_C(1)) != UINT64_C(0)) {
-            res = math_modmul_u64(res, cur, mod);
-        }
-        cur = math_modmul_u64(cur, cur, mod);
-        e >>= 1U;
-    }
-    return res;
-}
-
-[redacted historical line]
-    if (out == NULL || p < UINT64_C(2) || q < UINT64_C(2) || e < UINT64_C(2)) {
-        return -1;
-    }
-    math_memzero(out, sizeof(*out));
-    uint64_t n = p * q;
-    uint64_t phi = (p - UINT64_C(1)) * (q - UINT64_C(1));
-    if (n <= UINT64_C(1) || phi <= UINT64_C(1)) {
-        return -1;
-    }
-    int64_t x = 0;
-    int64_t y = 0;
-    int64_t g = math_xgcd_i64((int64_t)e, (int64_t)phi, &x, &y);
-    if (g != 1) {
-        return -1;
-    }
-    int64_t d_signed = (int64_t)math_smod_i128((math_i128)x, (math_i128)phi);
-    if (d_signed < 0) {
-        d_signed += (int64_t)phi;
-    }
-    uint64_t d = (uint64_t)d_signed;
-    uint64_t msg_mod = UINT64_C(0);
-    (void)math_udivmod_u64(msg, n, &msg_mod);
-    uint64_t cipher = math_modpow_u64(msg_mod, e, n);
-    uint64_t recovered = math_modpow_u64(cipher, d, n);
-    out->p = p;
-    out->q = q;
-    out->n = n;
-    out->phi = phi;
-    out->e = e;
-    out->d = d;
-    out->msg = msg_mod;
-    out->cipher = cipher;
-    out->recovered = recovered;
-    out->roundtrip_ok = (recovered == msg_mod) ? 1U : 0U;
-    return 0;
-}
 
 int math_collatz_steps(uint64_t n, uint32_t max_steps, math_collatz_res_t *out) {
     if (out == NULL || n == UINT64_C(0)) {
@@ -1365,26 +1155,16 @@ int math_classify_frontier(uint32_t problem_id, math_frontier_res_t *out) {
         return -1;
     }
     static const uint32_t k_tiers[MATH_FRONTIER_COUNT] = {
-[redacted historical line]
-[redacted historical line]
-[redacted historical line]
-        MATH_TIER_MILLENNIUM,  MATH_TIER_MILLENNIUM,  MATH_TIER_MILLENNIUM,  MATH_TIER_MILLENNIUM,
-        MATH_TIER_NUMBERPHILE, MATH_TIER_NUMBERPHILE, MATH_TIER_NUMBERPHILE,
+        MATH_TIER_MILLENNIUM, MATH_TIER_MILLENNIUM,  MATH_TIER_MILLENNIUM,  MATH_TIER_MILLENNIUM,
+        MATH_TIER_MILLENNIUM, MATH_TIER_NUMBERPHILE, MATH_TIER_NUMBERPHILE, MATH_TIER_NUMBERPHILE,
     };
     static const char *const k_syms[MATH_FRONTIER_COUNT] = {
-        "N = pq",  "y^2 = x^3 + 7", "H^-1(y)",    "E_k(m)",    "As + e",
-        "mG + e",  "f[1600]",       "x <<< 16",   "e(P, Q)",   "E -> E'",
-        "U^T Q U", "zeta(s) = 0",   "div u = 0",  "Delta > 0", "H^{p,p}",
-        "L(E, 1)", "3n + 1",        "2n = p + q", "p, p + 2",
+        "zeta(s) = 0", "div u = 0", "Delta > 0",  "H^{p,p}",
+        "L(E, 1)",     "3n + 1",    "2n = p + q", "p, p + 2",
     };
     static const char *const k_names[MATH_FRONTIER_COUNT] = {
-        "RSA Factoring",    "Elliptic Curve ECDLP", "SHA-256 Preimage",
-        "AES Block Cipher", "Lattice LWE",          "Code-Based mG+e",
-[redacted historical line]
-[redacted historical line]
-        "Navier-Stokes",    "Yang-Mills",           "Hodge Conjecture",
-        "BSD Conjecture",   "Collatz Conjecture",   "Goldbach Conjecture",
-        "Twin Primes",
+        "Riemann Hypothesis", "Navier-Stokes",      "Yang-Mills",          "Hodge Conjecture",
+        "BSD Conjecture",     "Collatz Conjecture", "Goldbach Conjecture", "Twin Primes",
     };
     out->problem_id = problem_id;
     out->tier = k_tiers[problem_id];

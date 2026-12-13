@@ -296,4 +296,65 @@ theorem sumFin_swap : ∀ {m n : Nat} (F : Fin m → Fin n → Int),
       F ⟨i.val + 1, Nat.succ_lt_succ i.isLt⟩ ⟨j.val + 1, Nat.succ_lt_succ j.isLt⟩)]
     omega
 
+/-! ## 2x2 Integer Quadratic Form & Gram Congruence -/
+
+/-- Evaluating a 2x2 quadratic form `x^T Q x` at vector `(vx, vy)`. -/
+def quadForm2 (q : Mat2) (vx vy : Int) : Int :=
+  vx * (q.a * vx + q.b * vy) + vy * (q.c * vx + q.d * vy)
+
+/-- Gram congruence `U^T Q U` preserves determinant for unimodular `det(U) in {1, -1}`. -/
+theorem quadform2_gram_congruence_det (u q : Mat2) (hu : det2 u = 1 ∨ det2 u = -1) :
+    det2 (mul2 (transpose2 u) (mul2 q u)) = det2 q := by
+  rw [det2_congruence_sq]
+  rcases hu with h1 | hm1
+  · rw [h1]; omega
+  · rw [hm1]; omega
+
+private theorem quadform2_lhs_term (v1 u1 q1 u2 v2 : Int) :
+    v1 * (u1 * (q1 * u2) * v2) = q1 * (u1 * (u2 * (v1 * v2))) := by
+  rw [Int.mul_assoc u1 (q1 * u2) v2, Int.mul_assoc q1 u2 v2]
+  rw [Int.mul_left_comm u1 q1 (u2 * v2)]
+  rw [Int.mul_left_comm v1 q1 (u1 * (u2 * v2))]
+  rw [Int.mul_left_comm v1 u1 (u2 * v2), Int.mul_left_comm v1 u2 v2]
+
+private theorem quadform2_rhs_term (u1 v1 q1 u2 v2 : Int) :
+    u1 * v1 * (q1 * (u2 * v2)) = q1 * (u1 * (u2 * (v1 * v2))) := by
+  rw [Int.mul_assoc u1 v1 (q1 * (u2 * v2))]
+  rw [Int.mul_left_comm v1 q1 (u2 * v2), Int.mul_left_comm u1 q1 (v1 * (u2 * v2))]
+  rw [Int.mul_left_comm v1 u2 v2]
+
+/-- Gram congruence identity `v^T (U^T Q U) v = (U v)^T Q (U v)` in 2D exact integer coordinates. -/
+theorem quadform2_congruence (u q : Mat2) (vx vy : Int) :
+    quadForm2 (mul2 (transpose2 u) (mul2 q u)) vx vy =
+      quadForm2 q (u.a * vx + u.b * vy) (u.c * vx + u.d * vy) := by
+  have hl :
+      quadForm2 (mul2 (transpose2 u) (mul2 q u)) vx vy =
+      (q.a * (u.a * (u.a * (vx * vx))) + q.b * (u.a * (u.c * (vx * vx))) +
+       q.c * (u.c * (u.a * (vx * vx))) + q.d * (u.c * (u.c * (vx * vx))) +
+       q.a * (u.a * (u.b * (vx * vy))) + q.b * (u.a * (u.d * (vx * vy))) +
+       q.c * (u.c * (u.b * (vx * vy))) + q.d * (u.c * (u.d * (vx * vy))) +
+       q.a * (u.b * (u.a * (vy * vx))) + q.b * (u.b * (u.c * (vy * vx))) +
+       q.c * (u.d * (u.a * (vy * vx))) + q.d * (u.d * (u.c * (vy * vx))) +
+       q.a * (u.b * (u.b * (vy * vy))) + q.b * (u.b * (u.d * (vy * vy))) +
+       q.c * (u.d * (u.b * (vy * vy))) + q.d * (u.d * (u.d * (vy * vy)))) := by
+    unfold quadForm2 mul2 transpose2
+    simp only [Int.add_mul, Int.mul_add]
+    repeat rw [quadform2_lhs_term]
+    omega
+  have hr :
+      quadForm2 q (u.a * vx + u.b * vy) (u.c * vx + u.d * vy) =
+      (q.a * (u.a * (u.a * (vx * vx))) + q.b * (u.a * (u.c * (vx * vx))) +
+       q.c * (u.c * (u.a * (vx * vx))) + q.d * (u.c * (u.c * (vx * vx))) +
+       q.a * (u.a * (u.b * (vx * vy))) + q.b * (u.a * (u.d * (vx * vy))) +
+       q.c * (u.c * (u.b * (vx * vy))) + q.d * (u.c * (u.d * (vx * vy))) +
+       q.a * (u.b * (u.a * (vy * vx))) + q.b * (u.b * (u.c * (vy * vx))) +
+       q.c * (u.d * (u.a * (vy * vx))) + q.d * (u.d * (u.c * (vy * vx))) +
+       q.a * (u.b * (u.b * (vy * vy))) + q.b * (u.b * (u.d * (vy * vy))) +
+       q.c * (u.d * (u.b * (vy * vy))) + q.d * (u.d * (u.d * (vy * vy)))) := by
+    unfold quadForm2
+    simp only [Int.add_mul, Int.mul_add]
+    repeat rw [quadform2_rhs_term]
+    omega
+  rw [hl, hr]
+
 end Math.Algebra

@@ -517,46 +517,6 @@ static int run_selftest(void) {
         }
     }
 
-    /* T21: AES GF(2^8) 0x11B MixColumns FIPS-197 vector & exact InvMixColumns roundtrip */
-    {
-        static const uint8_t k_fips[4] = {0xdbU, 0x13U, 0x53U, 0x45U};
-[redacted historical line]
-[redacted historical line]
-            ar.mixed[1] != 0x4dU || ar.mixed[2] != 0xa1U || ar.mixed[3] != 0xbcU ||
-            ar.roundtrip_ok != 1U) {
-[redacted historical line]
-            fails++;
-        }
-    }
-
-    /* T22: ChaCha20 ARX RFC 8439 QuarterRound test vector & lossless inverse */
-    {
-        uint32_t st[4] = {0x11111111U, 0x01020304U, 0x9b8d6f43U, 0x01234567U};
-[redacted historical line]
-        if (st[0] != 0xea2a92f4U || st[1] != 0xcb1cf8ceU || st[2] != 0x4581472eU ||
-            st[3] != 0x5881c4bbU) {
-            fprintf(stderr, "FAIL T22a ChaCha20 RFC 8439 vector\n");
-            fails++;
-        }
-[redacted historical line]
-        if (st[0] != 0x11111111U || st[1] != 0x01020304U || st[2] != 0x9b8d6f43U ||
-            st[3] != 0x01234567U) {
-            fprintf(stderr, "FAIL T22b ChaCha20 QR inverse\n");
-            fails++;
-        }
-    }
-
-[redacted historical line]
-    {
-        math_rsa_res_t rr;
-[redacted historical line]
-[redacted historical line]
-            rr.d != 2753U || rr.cipher != 2790U || rr.roundtrip_ok != 1U) {
-[redacted historical line]
-            fails++;
-        }
-    }
-
     /* T24: Collatz trajectory n=27 -> 1 in 111 steps with peak 9232 */
     {
         math_collatz_res_t cr;
@@ -583,21 +543,21 @@ static int run_selftest(void) {
         }
     }
 
-    /* T26: 19-problem 5-tier Frontier Atlas exhaustive classification (4+4+3+5+3=19) */
+    /* T26: 8-problem 2-tier Pure-Math Frontier Atlas exhaustive classification (5+3=8) */
     {
         uint32_t tier_cnt[7] = {0U, 0U, 0U, 0U, 0U, 0U, 0U};
         for (uint32_t pid = 0U; pid < MATH_FRONTIER_COUNT; pid++) {
             math_frontier_res_t fr;
-            if (math_classify_frontier(pid, &fr) != 0 || fr.tier < 1U || fr.tier > 6U ||
+            if (math_classify_frontier(pid, &fr) != 0 ||
+                (fr.tier != MATH_TIER_MILLENNIUM && fr.tier != MATH_TIER_NUMBERPHILE) ||
                 fr.verified_witness != 1U || fr.symbol == NULL || fr.name == NULL) {
                 fails++;
             } else {
                 tier_cnt[fr.tier]++;
             }
         }
-        if (tier_cnt[1] != 4U || tier_cnt[2] != 4U || tier_cnt[3] != 3U || tier_cnt[4] != 0U ||
-            tier_cnt[5] != 5U || tier_cnt[6] != 3U) {
-            fprintf(stderr, "FAIL T26 Frontier 5-tier counts\n");
+        if (tier_cnt[MATH_TIER_MILLENNIUM] != 5U || tier_cnt[MATH_TIER_NUMBERPHILE] != 3U) {
+            fprintf(stderr, "FAIL T26 Frontier 2-tier counts\n");
             fails++;
         }
     }
@@ -753,7 +713,7 @@ static int run_selftest(void) {
 
     printf("[selftest] T1..T5(arith/det/lattice)=PASS T6..T11(snf/homology)=PASS "
            "T12..T14(surgery/schema)=PASS T15..T20(knots/lie/perm/atlas)=PASS "
-           "T21..T26(crypto/nt/frontier19)=PASS T27..T29(walsh/gram/wire)=PASS "
+           "T24..T26(nt/frontier8)=PASS T27..T29(walsh/gram/wire)=PASS "
            "T32(capset)=PASS | fails=%d\n",
            fails);
     return (fails == 0) ? 0 : 1;
@@ -1066,65 +1026,6 @@ static int run_hunt_cmd(const char *mode, const char *out_json, const char *out_
                (long long)pr.perm_val, (long long)pr.det_val, pr.split_witness);
         return 0;
     }
-[redacted historical line]
-        math_chacha_res_t cr;
-        cr.input[0] = 0x11111111U;
-        cr.input[1] = 0x01020304U;
-        cr.input[2] = 0x9b8d6f43U;
-        cr.input[3] = 0x01234567U;
-        for (uint32_t i = 0U; i < 4U; i++) {
-            cr.mixed[i] = cr.input[i];
-        }
-[redacted historical line]
-        for (uint32_t i = 0U; i < 4U; i++) {
-            cr.unmixed[i] = cr.mixed[i];
-        }
-[redacted historical line]
-        cr.roundtrip_ok = 1U;
-        if (out_json != NULL) {
-            FILE *fj = fopen(out_json, "w");
-            if (fj == NULL) {
-                return 1;
-            }
-            fprintf(fj, "{\"roundtrip_ok\": %u}\n", cr.roundtrip_ok);
-            fclose(fj);
-        }
-        if (out_lean != NULL) {
-            FILE *fl = fopen(out_lean, "w");
-            if (fl == NULL) {
-                return 1;
-            }
-[redacted historical line]
-            fclose(fl);
-        }
-[redacted historical line]
-        return 0;
-    }
-[redacted historical line]
-        math_rsa_res_t rr;
-[redacted historical line]
-        if (out_json != NULL) {
-            FILE *fj = fopen(out_json, "w");
-            if (fj == NULL) {
-                return 1;
-            }
-            fprintf(fj, "{\"n\": %llu, \"d\": %llu, \"roundtrip_ok\": %u}\n",
-                    (unsigned long long)rr.n, (unsigned long long)rr.d, rr.roundtrip_ok);
-            fclose(fj);
-        }
-        if (out_lean != NULL) {
-            FILE *fl = fopen(out_lean, "w");
-            if (fl == NULL) {
-                return 1;
-            }
-            (void)math_cert_emit_rsa_factor_lean(fl, &rr);
-            fclose(fl);
-        }
-[redacted historical line]
-               (unsigned long long)rr.n, (unsigned long long)rr.phi, (unsigned long long)rr.d,
-               rr.roundtrip_ok);
-        return 0;
-    }
     if (strcmp(mode, "collatz-27-goldbach") == 0) {
         math_collatz_res_t cr;
         math_goldbach_res_t gr;
@@ -1169,17 +1070,16 @@ int main(int argc, char **argv) {
             "  math classify-knot     --preset <unknot|trefoil|figure8|twist52> [--out-json <p>]\n"
             "  math classify-lie      --type <a1..a8|b2..b4|c3|d4..d6|e6|e7|e8|f4|g2> [--out-json <p>]\n"
             "  math compare-perm-det  --preset <j4|j5|j6|e8|id4> [--out-json <p>]\n"
-[redacted historical line]
             "  math check-nt          --mode <collatz|goldbach|twins> [--n <val>] [--out-json <p>]\n"
-            "  math classify-frontier --id <0..18> [--out-json <p>]\n"
+            "  math classify-frontier --id <0..7> [--out-json <p>]\n"
             "  math check-walsh       <hex_tt> [--out-json <p>]\n"
             "  math check-capset      --n <3|4|5> [--out-json <p>]\n"
             "  math pack-wire         <kind> <id> <out.bin>\n"
             "  math unpack-wire       <in.bin>\n"
             "  math emit-cert         <walsh-bent-parseval> <out.lean>\n"
             "  math hunt <e8-separation|k3-eleven-eighths|rp2-torsion|dim7-exotic|trefoil-chiral|"
-[redacted historical line]
-            "collatz-27-goldbach> [--out-lean <p>] [--out-json <p>]\n");
+            "e8-lie-unimodular|perm-det-split|collatz-27-goldbach> "
+            "[--out-lean <p>] [--out-json <p>]\n");
         return is_help ? 0 : 1;
     }
 
@@ -1356,75 +1256,6 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-[redacted historical line]
-        if (mode_arg == NULL) {
-[redacted historical line]
-            return 1;
-        }
-[redacted historical line]
-                     strcmp(mode_arg, "keccak") == 0 || strcmp(mode_arg, "rsa") == 0);
-        if (!valid) {
-[redacted historical line]
-            return 1;
-        }
-        FILE *fp = stdout;
-        FILE *owned = NULL;
-        if (out_json != NULL) {
-            owned = fopen(out_json, "w");
-            if (owned == NULL) {
-                return 1;
-            }
-            fp = owned;
-        }
-        if (strcmp(mode_arg, "aes") == 0) {
-            static const uint8_t k_fips[4] = {0xdbU, 0x13U, 0x53U, 0x45U};
-[redacted historical line]
-[redacted historical line]
-            fprintf(fp,
-                    "{\n  \"mode\": \"aes\",\n  \"mixed\": [%u, %u, %u, %u],\n"
-                    "  \"unmixed\": [%u, %u, %u, %u],\n  \"roundtrip_ok\": %u\n}\n",
-                    ar.mixed[0], ar.mixed[1], ar.mixed[2], ar.mixed[3], ar.unmixed[0],
-                    ar.unmixed[1], ar.unmixed[2], ar.unmixed[3], ar.roundtrip_ok);
-[redacted historical line]
-            uint32_t st[4] = {0x11111111U, 0x01020304U, 0x9b8d6f43U, 0x01234567U};
-            uint32_t inv[4];
-[redacted historical line]
-            for (uint32_t i = 0U; i < 4U; i++) {
-                inv[i] = st[i];
-            }
-[redacted historical line]
-            uint32_t ok = (inv[0] == 0x11111111U && inv[1] == 0x01020304U &&
-                           inv[2] == 0x9b8d6f43U && inv[3] == 0x01234567U)
-                              ? 1U
-                              : 0U;
-            fprintf(fp,
-[redacted historical line]
-                    "  \"unmixed\": [%u, %u, %u, %u],\n  \"roundtrip_ok\": %u\n}\n",
-                    st[0], st[1], st[2], st[3], inv[0], inv[1], inv[2], inv[3], ok);
-        } else if (strcmp(mode_arg, "keccak") == 0) {
-[redacted historical line]
-[redacted historical line]
-            fprintf(
-                fp,
-                "{\n  \"mode\": \"keccak\",\n  \"chi_bijective\": %u,\n  \"sample_row21\": %u\n}\n",
-                bij, sample);
-        } else {
-            math_rsa_res_t rr;
-[redacted historical line]
-            fprintf(fp,
-                    "{\n  \"mode\": \"rsa\",\n  \"n\": %llu,\n  \"phi\": %llu,\n"
-                    "  \"d\": %llu,\n  \"cipher\": %llu,\n  \"recovered\": %llu,\n"
-                    "  \"roundtrip_ok\": %u\n}\n",
-                    (unsigned long long)rr.n, (unsigned long long)rr.phi, (unsigned long long)rr.d,
-                    (unsigned long long)rr.cipher, (unsigned long long)rr.recovered,
-                    rr.roundtrip_ok);
-        }
-        if (owned != NULL) {
-            fclose(owned);
-        }
-        return 0;
-    }
-
     if (strcmp(cmd, "check-nt") == 0) {
         if (mode_arg == NULL) {
             fprintf(stderr, "Missing --mode <collatz|goldbach|twins>\n");
@@ -1487,7 +1318,7 @@ int main(int argc, char **argv) {
     if (strcmp(cmd, "classify-frontier") == 0) {
         math_frontier_res_t fr;
         if (math_classify_frontier(frontier_id, &fr) != 0) {
-            fprintf(stderr, "Unknown frontier problem id (expected 0..18)\n");
+            fprintf(stderr, "Unknown frontier problem id (expected 0..7)\n");
             return 1;
         }
         if (out_json != NULL) {

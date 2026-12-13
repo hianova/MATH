@@ -1,8 +1,8 @@
 /-
-  Math.Theory — Complete 12-Pillar Pure-Init Mathematical & Extremal Witness Tower
+  Math.Theory — Complete 11-Pillar Pure-Init Mathematical & Extremal Witness Tower
   ===================================================================================
-  Umbrella export re-exporting all 12 pillars (`Math.Algebra` + `Math.Lattice` + `Math.Homology` +
-[redacted historical line]
+  Umbrella export re-exporting all 11 pillars (`Math.Algebra` + `Math.Lattice` + `Math.Homology` +
+  `Math.Manifold` + `Math.Knot3D` + `Math.LieAlgebra` + `Math.Combinatorics` +
   `Math.MillenniumAndPrimes` + `Math.FiniteForm` + `Math.AdditiveSpectrum` + `Math.ExtremalWitnesses`).
   Zero IO, zero `sorryAx`, zero `Lean.ofReduceBool`.
 -/
@@ -14,7 +14,6 @@ import Math.Manifold
 import Math.Knot3D
 import Math.LieAlgebra
 import Math.Combinatorics
-[redacted historical line]
 import Math.MillenniumAndPrimes
 import Math.FiniteForm
 import Math.AdditiveSpectrum
