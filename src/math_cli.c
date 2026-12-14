@@ -10,6 +10,7 @@
 static MathArena g_arena;
 static int64_t g_mat_buf[MATH_MAX_LAT_N * MATH_MAX_LAT_N];
 static math_complex_t g_cx_buf;
+static math_ring0_scratch_t g_math_scratch;
 
 static const char *lgroup_name(uint32_t k) {
     if (k == MATH_LGROUP_Z) {
@@ -166,17 +167,17 @@ static int run_selftest(void) {
         uint32_t n = 0U;
         int64_t d_e8 = 0, d_h = 0, d_k3 = 0;
         if (math_preset_lattice(MATH_LAT_E8, g_mat_buf, &n) != 0 ||
-            math_bareiss_det_i64(g_mat_buf, n, &d_e8) != 0 || d_e8 != 1) {
+            math_bareiss_det_i64(g_mat_buf, n, &d_e8, &g_math_scratch) != 0 || d_e8 != 1) {
             fprintf(stderr, "FAIL T2a det(E8)=%lld\n", (long long)d_e8);
             fails++;
         }
         if (math_preset_lattice(MATH_LAT_H, g_mat_buf, &n) != 0 ||
-            math_bareiss_det_i64(g_mat_buf, n, &d_h) != 0 || d_h != -1) {
+            math_bareiss_det_i64(g_mat_buf, n, &d_h, &g_math_scratch) != 0 || d_h != -1) {
             fprintf(stderr, "FAIL T2b det(H)=%lld\n", (long long)d_h);
             fails++;
         }
         if (math_preset_lattice(MATH_LAT_K3, g_mat_buf, &n) != 0 ||
-            math_bareiss_det_i64(g_mat_buf, n, &d_k3) != 0 || d_k3 != -1) {
+            math_bareiss_det_i64(g_mat_buf, n, &d_k3, &g_math_scratch) != 0 || d_k3 != -1) {
             fprintf(stderr, "FAIL T2c det(K3)=%lld\n", (long long)d_k3);
             fails++;
         }
@@ -187,8 +188,8 @@ static int run_selftest(void) {
         uint32_t n = 0U;
         math_lattice_res_t r;
         (void)math_preset_lattice(MATH_LAT_E8, g_mat_buf, &n);
-        if (math_classify_lattice(g_mat_buf, n, &r) != 0 || r.b_plus != 8U || r.b_minus != 0U ||
-            r.signature != 8 || r.is_even != 1U || r.is_unimodular != 1U ||
+        if (math_classify_lattice(g_mat_buf, n, &r, &g_math_scratch) != 0 || r.b_plus != 8U ||
+            r.b_minus != 0U || r.signature != 8 || r.is_even != 1U || r.is_unimodular != 1U ||
             (r.obstruction_flags & MATH_OBS_TOPO_VALID) == 0U ||
             (r.obstruction_flags & MATH_OBS_ROKHLIN_FAIL) == 0U ||
             (r.obstruction_flags & MATH_OBS_DONALDSON_FAIL) == 0U ||
@@ -204,8 +205,8 @@ static int run_selftest(void) {
         uint32_t n = 0U;
         math_lattice_res_t r;
         (void)math_preset_lattice(MATH_LAT_ENRIQUES, g_mat_buf, &n);
-        if (math_classify_lattice(g_mat_buf, n, &r) != 0 || r.b_plus != 1U || r.b_minus != 9U ||
-            r.signature != -8 || r.is_definite != 0U ||
+        if (math_classify_lattice(g_mat_buf, n, &r, &g_math_scratch) != 0 || r.b_plus != 1U ||
+            r.b_minus != 9U || r.signature != -8 || r.is_definite != 0U ||
             (r.obstruction_flags & MATH_OBS_DONALDSON_FAIL) != 0U ||
             (r.obstruction_flags & MATH_OBS_ROKHLIN_FAIL) == 0U) {
             fprintf(stderr, "FAIL T4 Enriques\n");
@@ -218,9 +219,10 @@ static int run_selftest(void) {
         uint32_t n = 0U;
         math_lattice_res_t r;
         (void)math_preset_lattice(MATH_LAT_K3, g_mat_buf, &n);
-        if (math_classify_lattice(g_mat_buf, n, &r) != 0 || r.n != 22U || r.b_plus != 3U ||
-            r.b_minus != 19U || r.signature != -16 || r.det != -1 || r.e8_copies != -2 ||
-            r.h_copies != 3 || (r.obstruction_flags & MATH_OBS_SMOOTH_ADMISSIBLE) == 0U ||
+        if (math_classify_lattice(g_mat_buf, n, &r, &g_math_scratch) != 0 || r.n != 22U ||
+            r.b_plus != 3U || r.b_minus != 19U || r.signature != -16 || r.det != -1 ||
+            r.e8_copies != -2 || r.h_copies != 3 ||
+            (r.obstruction_flags & MATH_OBS_SMOOTH_ADMISSIBLE) == 0U ||
             (r.obstruction_flags & MATH_OBS_ELEVEN_8_FAIL) != 0U) {
             fprintf(stderr, "FAIL T5 K3 sig=%lld bp=%u bm=%u\n", (long long)r.signature, r.b_plus,
                     r.b_minus);
@@ -233,8 +235,8 @@ static int run_selftest(void) {
     {
         const int64_t mat[9] = {2, 4, 4, -6, 6, 12, 10, 4, 16};
         math_snf_res_t snf;
-        if (math_snf_i64(mat, 3U, 3U, &snf) != 0 || snf.rank != 3U || snf.inv_factors[0] != 2 ||
-            snf.inv_factors[1] != 2 || snf.inv_factors[2] != 156) {
+        if (math_snf_i64(mat, 3U, 3U, &snf, &g_math_scratch) != 0 || snf.rank != 3U ||
+            snf.inv_factors[0] != 2 || snf.inv_factors[1] != 2 || snf.inv_factors[2] != 156) {
             fprintf(stderr, "FAIL T6 SNF [%lld,%lld,%lld]\n", (long long)snf.inv_factors[0],
                     (long long)snf.inv_factors[1], (long long)snf.inv_factors[2]);
             fails++;
@@ -245,7 +247,7 @@ static int run_selftest(void) {
     {
         math_homology_res_t h;
         (void)math_preset_complex(MATH_CX_S2, &g_cx_buf);
-        if (math_compute_homology(&g_cx_buf, &h) != 0 || h.chain_sq_ok != 1U ||
+        if (math_compute_homology(&g_cx_buf, &h, &g_math_scratch) != 0 || h.chain_sq_ok != 1U ||
             h.euler_poincare_ok != 1U || h.euler_f != 2 || h.betti[0] != 1U || h.betti[1] != 0U ||
             h.betti[2] != 1U || h.torsion_count != 0U) {
             fprintf(stderr, "FAIL T7 S2\n");
@@ -257,7 +259,7 @@ static int run_selftest(void) {
     {
         math_homology_res_t h;
         (void)math_preset_complex(MATH_CX_T2, &g_cx_buf);
-        if (math_compute_homology(&g_cx_buf, &h) != 0 || h.chain_sq_ok != 1U ||
+        if (math_compute_homology(&g_cx_buf, &h, &g_math_scratch) != 0 || h.chain_sq_ok != 1U ||
             h.euler_poincare_ok != 1U || h.euler_f != 0 || h.betti[0] != 1U || h.betti[1] != 2U ||
             h.betti[2] != 1U || h.torsion_count != 0U) {
             fprintf(stderr, "FAIL T8 T2\n");
@@ -269,7 +271,7 @@ static int run_selftest(void) {
     {
         math_homology_res_t h;
         (void)math_preset_complex(MATH_CX_RP2, &g_cx_buf);
-        if (math_compute_homology(&g_cx_buf, &h) != 0 || h.chain_sq_ok != 1U ||
+        if (math_compute_homology(&g_cx_buf, &h, &g_math_scratch) != 0 || h.chain_sq_ok != 1U ||
             h.euler_poincare_ok != 1U || h.euler_f != 1 || h.betti[0] != 1U || h.betti[1] != 0U ||
             h.betti[2] != 0U || h.torsion_count != 1U || h.torsion_dim[0] != 1U ||
             h.torsion_order[0] != UINT64_C(2)) {
@@ -282,7 +284,7 @@ static int run_selftest(void) {
     {
         math_homology_res_t h;
         (void)math_preset_complex(MATH_CX_KLEIN, &g_cx_buf);
-        if (math_compute_homology(&g_cx_buf, &h) != 0 || h.chain_sq_ok != 1U ||
+        if (math_compute_homology(&g_cx_buf, &h, &g_math_scratch) != 0 || h.chain_sq_ok != 1U ||
             h.euler_poincare_ok != 1U || h.euler_f != 0 || h.betti[0] != 1U || h.betti[1] != 1U ||
             h.betti[2] != 0U || h.torsion_count != 1U || h.torsion_order[0] != UINT64_C(2)) {
             fprintf(stderr, "FAIL T10 Klein b=(%u,%u,%u) tc=%u\n", h.betti[0], h.betti[1],
@@ -295,15 +297,16 @@ static int run_selftest(void) {
     {
         math_homology_res_t h3, h4;
         (void)math_preset_complex(MATH_CX_S3, &g_cx_buf);
-        if (math_compute_homology(&g_cx_buf, &h3) != 0 || h3.chain_sq_ok != 1U || h3.euler_f != 0 ||
-            h3.betti[0] != 1U || h3.betti[1] != 0U || h3.betti[2] != 0U || h3.betti[3] != 1U) {
+        if (math_compute_homology(&g_cx_buf, &h3, &g_math_scratch) != 0 || h3.chain_sq_ok != 1U ||
+            h3.euler_f != 0 || h3.betti[0] != 1U || h3.betti[1] != 0U || h3.betti[2] != 0U ||
+            h3.betti[3] != 1U) {
             fprintf(stderr, "FAIL T11a S3\n");
             fails++;
         }
         (void)math_preset_complex(MATH_CX_S4, &g_cx_buf);
-        if (math_compute_homology(&g_cx_buf, &h4) != 0 || h4.chain_sq_ok != 1U || h4.euler_f != 2 ||
-            h4.betti[0] != 1U || h4.betti[1] != 0U || h4.betti[2] != 0U || h4.betti[3] != 0U ||
-            h4.betti[4] != 1U) {
+        if (math_compute_homology(&g_cx_buf, &h4, &g_math_scratch) != 0 || h4.chain_sq_ok != 1U ||
+            h4.euler_f != 2 || h4.betti[0] != 1U || h4.betti[1] != 0U || h4.betti[2] != 0U ||
+            h4.betti[3] != 0U || h4.betti[4] != 1U) {
             fprintf(stderr, "FAIL T11b S4\n");
             fails++;
         }
@@ -349,7 +352,7 @@ static int run_selftest(void) {
         uint32_t n = 0U;
         math_lattice_res_t r;
         (void)math_preset_lattice(MATH_LAT_2E8, g_mat_buf, &n);
-        if (math_classify_lattice(g_mat_buf, n, &r) != 0 || r.signature != 16 ||
+        if (math_classify_lattice(g_mat_buf, n, &r, &g_math_scratch) != 0 || r.signature != 16 ||
             (r.obstruction_flags & MATH_OBS_ROKHLIN_FAIL) != 0U ||
             (r.obstruction_flags & MATH_OBS_DONALDSON_FAIL) == 0U) {
             fprintf(stderr, "FAIL T13 2E8\n");
@@ -369,9 +372,9 @@ static int run_selftest(void) {
         math_homology_res_t hr;
         math_surgery_res_t sr;
         (void)math_preset_lattice(MATH_LAT_K3, g_mat_buf, &n);
-        (void)math_classify_lattice(g_mat_buf, n, &lr);
+        (void)math_classify_lattice(g_mat_buf, n, &lr, &g_math_scratch);
         (void)math_preset_complex(MATH_CX_RP2, &g_cx_buf);
-        (void)math_compute_homology(&g_cx_buf, &hr);
+        (void)math_compute_homology(&g_cx_buf, &hr, &g_math_scratch);
         (void)math_classify_manifold_dim(7U, 1U, &sr);
         g_arena.map.hdr.flags = UINT64_C(0x4D415448);
         g_arena.map.hdr.dim_max = UINT64_C(11);
@@ -403,13 +406,13 @@ static int run_selftest(void) {
         int64_t sf[4] = {0, 0, 0, 0};
         math_knot_res_t ku, kt, kf, kw;
         (void)math_preset_knot(MATH_KNOT_UNKNOT, sf);
-        (void)math_classify_knot_seifert(sf, &ku);
+        (void)math_classify_knot_seifert(sf, &ku, &g_math_scratch);
         (void)math_preset_knot(MATH_KNOT_TREFOIL, sf);
-        (void)math_classify_knot_seifert(sf, &kt);
+        (void)math_classify_knot_seifert(sf, &kt, &g_math_scratch);
         (void)math_preset_knot(MATH_KNOT_FIGURE8, sf);
-        (void)math_classify_knot_seifert(sf, &kf);
+        (void)math_classify_knot_seifert(sf, &kf, &g_math_scratch);
         (void)math_preset_knot(MATH_KNOT_TWIST52, sf);
-        (void)math_classify_knot_seifert(sf, &kw);
+        (void)math_classify_knot_seifert(sf, &kw, &g_math_scratch);
         if (ku.knot_det_signed != -1 || ku.signature != 0 || kt.alex_c2 != 1 || kt.alex_c1 != -1 ||
             kt.knot_det_signed != 3 || kt.signature != -2 || kt.is_chiral_witness != 1U ||
             kf.knot_det_signed != -5 || kf.signature != 0 || kf.is_chiral_witness != 0U ||
@@ -423,15 +426,15 @@ static int run_selftest(void) {
     /* T16: Finite simple Lie algebras ADE/BCFG Cartan determinants & Kostant-Coxeter identity */
     {
         math_lie_res_t la4, lb3, lc3, ld4, le6, le7, le8, lf4, lg2;
-        (void)math_classify_lie(MATH_LIE_A4, &la4);
-        (void)math_classify_lie(MATH_LIE_B3, &lb3);
-        (void)math_classify_lie(MATH_LIE_C3, &lc3);
-        (void)math_classify_lie(MATH_LIE_D4, &ld4);
-        (void)math_classify_lie(MATH_LIE_E6, &le6);
-        (void)math_classify_lie(MATH_LIE_E7, &le7);
-        (void)math_classify_lie(MATH_LIE_E8, &le8);
-        (void)math_classify_lie(MATH_LIE_F4, &lf4);
-        (void)math_classify_lie(MATH_LIE_G2, &lg2);
+        (void)math_classify_lie(MATH_LIE_A4, &la4, &g_math_scratch);
+        (void)math_classify_lie(MATH_LIE_B3, &lb3, &g_math_scratch);
+        (void)math_classify_lie(MATH_LIE_C3, &lc3, &g_math_scratch);
+        (void)math_classify_lie(MATH_LIE_D4, &ld4, &g_math_scratch);
+        (void)math_classify_lie(MATH_LIE_E6, &le6, &g_math_scratch);
+        (void)math_classify_lie(MATH_LIE_E7, &le7, &g_math_scratch);
+        (void)math_classify_lie(MATH_LIE_E8, &le8, &g_math_scratch);
+        (void)math_classify_lie(MATH_LIE_F4, &lf4, &g_math_scratch);
+        (void)math_classify_lie(MATH_LIE_G2, &lg2, &g_math_scratch);
         if (la4.cartan_det != 5 || lb3.cartan_det != 2 || lc3.cartan_det != 2 ||
             ld4.cartan_det != 4 || le6.cartan_det != 3 || le7.cartan_det != 2 ||
             le8.cartan_det != 1 || le8.is_unimodular != 1U || le8.root_count != 240U ||
@@ -449,15 +452,15 @@ static int run_selftest(void) {
         uint32_t n = 0U;
         math_perm_det_res_t pj4, pj5, pj6, pid4, pe8;
         (void)math_preset_perm_mat(MATH_PERM_J4, g_mat_buf, &n);
-        (void)math_compare_perm_det(g_mat_buf, n, &pj4);
+        (void)math_compare_perm_det(g_mat_buf, n, &pj4, &g_math_scratch);
         (void)math_preset_perm_mat(MATH_PERM_J5, g_mat_buf, &n);
-        (void)math_compare_perm_det(g_mat_buf, n, &pj5);
+        (void)math_compare_perm_det(g_mat_buf, n, &pj5, &g_math_scratch);
         (void)math_preset_perm_mat(MATH_PERM_J6, g_mat_buf, &n);
-        (void)math_compare_perm_det(g_mat_buf, n, &pj6);
+        (void)math_compare_perm_det(g_mat_buf, n, &pj6, &g_math_scratch);
         (void)math_preset_perm_mat(MATH_PERM_ID4, g_mat_buf, &n);
-        (void)math_compare_perm_det(g_mat_buf, n, &pid4);
+        (void)math_compare_perm_det(g_mat_buf, n, &pid4, &g_math_scratch);
         (void)math_preset_perm_mat(MATH_PERM_E8, g_mat_buf, &n);
-        (void)math_compare_perm_det(g_mat_buf, n, &pe8);
+        (void)math_compare_perm_det(g_mat_buf, n, &pe8, &g_math_scratch);
         if (pj4.perm_val != 24 || pj4.det_val != 0 || pj5.perm_val != 120 || pj5.det_val != 0 ||
             pj6.perm_val != 720 || pj6.det_val != 0 || pj6.split_witness != 1U ||
             pid4.perm_val != 1 || pid4.det_val != 1 || pid4.split_witness != 0U ||
@@ -480,10 +483,10 @@ static int run_selftest(void) {
         math_lie_res_t lr;
         math_perm_det_res_t pr;
         (void)math_preset_knot(MATH_KNOT_TREFOIL, sf);
-        (void)math_classify_knot_seifert(sf, &kr);
-        (void)math_classify_lie(MATH_LIE_E8, &lr);
+        (void)math_classify_knot_seifert(sf, &kr, &g_math_scratch);
+        (void)math_classify_lie(MATH_LIE_E8, &lr, &g_math_scratch);
         (void)math_preset_perm_mat(MATH_PERM_J6, g_mat_buf, &pn);
-        (void)math_compare_perm_det(g_mat_buf, pn, &pr);
+        (void)math_compare_perm_det(g_mat_buf, pn, &pr, &g_math_scratch);
         math_arena_record_atlas(&g_arena.map, 0U, &kr, &lr, &pr, 0U);
         if (sizeof(MathAtlasMeta64) != 64U || g_arena.map.atlas_meta[0].knot_det != 3 ||
             g_arena.map.atlas_meta[0].lie_dim != 248U ||
@@ -498,9 +501,9 @@ static int run_selftest(void) {
         math_lie_res_t le8;
         uint32_t ln = 0U;
         math_lattice_res_t lat;
-        (void)math_classify_lie(MATH_LIE_E8, &le8);
+        (void)math_classify_lie(MATH_LIE_E8, &le8, &g_math_scratch);
         (void)math_preset_lattice(MATH_LAT_E8, g_mat_buf, &ln);
-        (void)math_classify_lattice(g_mat_buf, ln, &lat);
+        (void)math_classify_lattice(g_mat_buf, ln, &lat, &g_math_scratch);
         if (le8.cartan_det != lat.det || le8.rank != lat.n || le8.is_unimodular != 1U ||
             (lat.obstruction_flags & MATH_OBS_TOPO_VALID) == 0U ||
             (lat.obstruction_flags & MATH_OBS_SMOOTH_ADMISSIBLE) != 0U) {
@@ -858,7 +861,7 @@ static int run_hunt_cmd(const char *mode, const char *out_json, const char *out_
         uint32_t n = 0U;
         math_lattice_res_t r;
         (void)math_preset_lattice(MATH_LAT_E8, g_mat_buf, &n);
-        (void)math_classify_lattice(g_mat_buf, n, &r);
+        (void)math_classify_lattice(g_mat_buf, n, &r, &g_math_scratch);
         if (out_json != NULL) {
             FILE *fj = fopen(out_json, "w");
             if (fj == NULL) {
@@ -884,7 +887,7 @@ static int run_hunt_cmd(const char *mode, const char *out_json, const char *out_
         uint32_t n = 0U;
         math_lattice_res_t r;
         (void)math_preset_lattice(MATH_LAT_K3, g_mat_buf, &n);
-        (void)math_classify_lattice(g_mat_buf, n, &r);
+        (void)math_classify_lattice(g_mat_buf, n, &r, &g_math_scratch);
         if (out_json != NULL) {
             FILE *fj = fopen(out_json, "w");
             if (fj == NULL) {
@@ -908,7 +911,7 @@ static int run_hunt_cmd(const char *mode, const char *out_json, const char *out_
     if (strcmp(mode, "rp2-torsion") == 0) {
         math_homology_res_t h;
         (void)math_preset_complex(MATH_CX_RP2, &g_cx_buf);
-        (void)math_compute_homology(&g_cx_buf, &h);
+        (void)math_compute_homology(&g_cx_buf, &h, &g_math_scratch);
         if (out_json != NULL) {
             FILE *fj = fopen(out_json, "w");
             if (fj == NULL) {
@@ -957,7 +960,7 @@ static int run_hunt_cmd(const char *mode, const char *out_json, const char *out_
         int64_t sf[4] = {0, 0, 0, 0};
         math_knot_res_t kr;
         (void)math_preset_knot(MATH_KNOT_TREFOIL, sf);
-        (void)math_classify_knot_seifert(sf, &kr);
+        (void)math_classify_knot_seifert(sf, &kr, &g_math_scratch);
         if (out_json != NULL) {
             FILE *fj = fopen(out_json, "w");
             if (fj == NULL) {
@@ -980,7 +983,7 @@ static int run_hunt_cmd(const char *mode, const char *out_json, const char *out_
     }
     if (strcmp(mode, "e8-lie-unimodular") == 0) {
         math_lie_res_t lr;
-        (void)math_classify_lie(MATH_LIE_E8, &lr);
+        (void)math_classify_lie(MATH_LIE_E8, &lr, &g_math_scratch);
         if (out_json != NULL) {
             FILE *fj = fopen(out_json, "w");
             if (fj == NULL) {
@@ -1005,7 +1008,7 @@ static int run_hunt_cmd(const char *mode, const char *out_json, const char *out_
         uint32_t n = 0U;
         math_perm_det_res_t pr;
         (void)math_preset_perm_mat(MATH_PERM_J6, g_mat_buf, &n);
-        (void)math_compare_perm_det(g_mat_buf, n, &pr);
+        (void)math_compare_perm_det(g_mat_buf, n, &pr, &g_math_scratch);
         if (out_json != NULL) {
             FILE *fj = fopen(out_json, "w");
             if (fj == NULL) {
@@ -1127,7 +1130,7 @@ int main(int argc, char **argv) {
         }
         math_lattice_res_t r;
         if (math_preset_lattice(pid, g_mat_buf, &n) != 0 ||
-            math_classify_lattice(g_mat_buf, n, &r) != 0) {
+            math_classify_lattice(g_mat_buf, n, &r, &g_math_scratch) != 0) {
             return 1;
         }
         if (out_json != NULL) {
@@ -1150,7 +1153,8 @@ int main(int argc, char **argv) {
             return 1;
         }
         math_homology_res_t h;
-        if (math_preset_complex(pid, &g_cx_buf) != 0 || math_compute_homology(&g_cx_buf, &h) != 0) {
+        if (math_preset_complex(pid, &g_cx_buf) != 0 ||
+            math_compute_homology(&g_cx_buf, &h, &g_math_scratch) != 0) {
             return 1;
         }
         if (out_json != NULL) {
@@ -1192,7 +1196,8 @@ int main(int argc, char **argv) {
         }
         int64_t sf[4] = {0, 0, 0, 0};
         math_knot_res_t kr;
-        if (math_preset_knot(kid, sf) != 0 || math_classify_knot_seifert(sf, &kr) != 0) {
+        if (math_preset_knot(kid, sf) != 0 ||
+            math_classify_knot_seifert(sf, &kr, &g_math_scratch) != 0) {
             return 1;
         }
         if (out_json != NULL) {
@@ -1216,7 +1221,7 @@ int main(int argc, char **argv) {
             return 1;
         }
         math_lie_res_t lr;
-        if (math_classify_lie(lid, &lr) != 0) {
+        if (math_classify_lie(lid, &lr, &g_math_scratch) != 0) {
             return 1;
         }
         if (out_json != NULL) {
@@ -1240,7 +1245,7 @@ int main(int argc, char **argv) {
         }
         math_perm_det_res_t pr;
         if (math_preset_perm_mat(pid, g_mat_buf, &n) != 0 ||
-            math_compare_perm_det(g_mat_buf, n, &pr) != 0) {
+            math_compare_perm_det(g_mat_buf, n, &pr, &g_math_scratch) != 0) {
             return 1;
         }
         if (out_json != NULL) {
@@ -1391,7 +1396,7 @@ int main(int argc, char **argv) {
             uint32_t n = 0U;
             math_lattice_res_t lr;
             if (math_preset_lattice(rec.preset_id, g_mat_buf, &n) != 0 ||
-                math_classify_lattice(g_mat_buf, n, &lr) != 0) {
+                math_classify_lattice(g_mat_buf, n, &lr, &g_math_scratch) != 0) {
                 return 1;
             }
             rec.status_flags = lr.obstruction_flags;

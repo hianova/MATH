@@ -80,15 +80,16 @@ int64_t math_xgcd_i64(int64_t a, int64_t b, int64_t *x_out, int64_t *y_out) {
  * 1. Exact Bareiss Fraction-Free Determinant (up to 24x24)
  * ============================================================================ */
 
-int math_bareiss_det_i64(const int64_t *mat, uint32_t n, int64_t *det_out) {
-    if (mat == NULL || det_out == NULL || n == 0U || n > MATH_MAX_LAT_N) {
+int math_bareiss_det_i64(const int64_t *mat, uint32_t n, int64_t *det_out,
+                         math_ring0_scratch_t *scratch) {
+    if (mat == NULL || det_out == NULL || scratch == NULL || n == 0U || n > MATH_MAX_LAT_N) {
         return -1;
     }
     size_t nu = (size_t)(n & UINT32_C(31));
     if (nu == 0U || nu > (size_t)MATH_MAX_LAT_N) {
         return -1;
     }
-    math_i128 a[MATH_MAX_LAT_N][MATH_MAX_LAT_N];
+    math_i128(*a)[MATH_MAX_LAT_N] = (math_i128(*)[MATH_MAX_LAT_N])(void *)scratch->bytes;
     for (size_t i = 0U; i < nu; i++) {
         for (size_t j = 0U; j < nu; j++) {
             a[i][j] = (math_i128)mat[i * nu + j];
@@ -137,32 +138,36 @@ int math_bareiss_det_i64(const int64_t *mat, uint32_t n, int64_t *det_out) {
  * 2. Exact Integer Smith Normal Form & Simplicial Homology (up to 32x32)
  * ============================================================================ */
 
-int math_snf_i64(const int64_t *mat, uint32_t rows, uint32_t cols, math_snf_res_t *out) {
-    if (out == NULL || rows > MATH_MAX_SNF_N || cols > MATH_MAX_SNF_N) {
+int math_snf_i64(const int64_t *mat, uint32_t rows, uint32_t cols, math_snf_res_t *out,
+                 math_ring0_scratch_t *scratch) {
+    if (out == NULL || scratch == NULL || rows > MATH_MAX_SNF_N || cols > MATH_MAX_SNF_N) {
         return -1;
     }
     math_memzero(out, sizeof(*out));
     out->rows = rows;
     out->cols = cols;
+    flow_snf_scratch_t *snf_sc = (flow_snf_scratch_t *)(void *)scratch->bytes;
     int rc = flow_snf_i64_raw(mat, rows, cols, MATH_MAX_SNF_N, &out->rank, &out->torsion_count,
-                              out->inv_factors, out->torsion);
+                              out->inv_factors, out->torsion, snf_sc);
     if (rc != 0) {
         return -1;
     }
     return 0;
 }
 
-int math_compute_homology(const math_complex_t *cx, math_homology_res_t *out) {
-    if (cx == NULL || out == NULL || cx->max_dim >= MATH_CX_DIMS) {
+int math_compute_homology(const math_complex_t *cx, math_homology_res_t *out,
+                          math_ring0_scratch_t *scratch) {
+    if (cx == NULL || out == NULL || scratch == NULL || cx->max_dim >= MATH_CX_DIMS) {
         return -1;
     }
     math_memzero(out, sizeof(*out));
     out->max_dim = cx->max_dim;
     const int64_t *const d_ptrs[4] = {cx->d1, cx->d2, cx->d3, cx->d4};
+    flow_snf_scratch_t *snf_sc = (flow_snf_scratch_t *)(void *)scratch->bytes;
     int rc = flow_compute_homology_raw(cx->max_dim, MATH_MAX_CX_F, MATH_MAX_SNF_N, cx->f_cnt,
                                        d_ptrs, &out->chain_sq_ok, &out->euler_poincare_ok,
                                        &out->torsion_count, &out->euler_f, &out->euler_b,
-                                       out->betti, out->torsion_dim, out->torsion_order);
+                                       out->betti, out->torsion_dim, out->torsion_order, snf_sc);
     return rc;
 }
 
@@ -174,6 +179,12 @@ typedef struct {
     math_i128 n;
     math_i128 d;
 } math_frac_t;
+
+_Static_assert(sizeof(math_ring0_scratch_t) >= sizeof(flow_snf_scratch_t),
+               "math_ring0_scratch_t must fit flow_snf_scratch_t");
+_Static_assert(sizeof(math_ring0_scratch_t) >=
+                   (size_t)MATH_MAX_LAT_N * (size_t)MATH_MAX_LAT_N * sizeof(math_frac_t),
+               "math_ring0_scratch_t must fit 24x24 math_frac_t");
 
 static math_frac_t frac_norm(math_i128 n, math_i128 d) {
     math_frac_t r;
@@ -234,8 +245,9 @@ static void sym_swap(math_frac_t f[MATH_MAX_LAT_N][MATH_MAX_LAT_N], uint32_t n, 
     }
 }
 
-int math_classify_lattice(const int64_t *mat, uint32_t n, math_lattice_res_t *out) {
-    if (mat == NULL || out == NULL || n == 0U || n > MATH_MAX_LAT_N) {
+int math_classify_lattice(const int64_t *mat, uint32_t n, math_lattice_res_t *out,
+                          math_ring0_scratch_t *scratch) {
+    if (mat == NULL || out == NULL || scratch == NULL || n == 0U || n > MATH_MAX_LAT_N) {
         return -1;
     }
     math_memzero(out, sizeof(*out));
@@ -260,12 +272,12 @@ int math_classify_lattice(const int64_t *mat, uint32_t n, math_lattice_res_t *ou
         return -1;
     }
 
-    if (math_bareiss_det_i64(mat, n, &out->det) != 0) {
+    if (math_bareiss_det_i64(mat, n, &out->det, scratch) != 0) {
         return -1;
     }
     out->is_unimodular = (out->det == 1 || out->det == -1) ? 1U : 0U;
 
-    math_frac_t f[MATH_MAX_LAT_N][MATH_MAX_LAT_N];
+    math_frac_t(*f)[MATH_MAX_LAT_N] = (math_frac_t(*)[MATH_MAX_LAT_N])(void *)scratch->bytes;
     for (uint32_t i = 0U; i < n; i++) {
         for (uint32_t j = 0U; j < n; j++) {
             f[i][j] = frac_norm((math_i128)mat[(size_t)i * (size_t)n + (size_t)j], 1);
@@ -786,8 +798,9 @@ int math_preset_knot(uint32_t preset_id, int64_t seifert_out[4]) {
     return 0;
 }
 
-int math_classify_knot_seifert(const int64_t seifert[4], math_knot_res_t *out) {
-    if (seifert == NULL || out == NULL) {
+int math_classify_knot_seifert(const int64_t seifert[4], math_knot_res_t *out,
+                               math_ring0_scratch_t *scratch) {
+    if (seifert == NULL || out == NULL || scratch == NULL) {
         return -1;
     }
     math_memzero(out, sizeof(*out));
@@ -818,7 +831,7 @@ int math_classify_knot_seifert(const int64_t seifert[4], math_knot_res_t *out) {
         seifert[3] * 2,
     };
     math_lattice_res_t lr;
-    if (math_classify_lattice(sym, 2U, &lr) != 0) {
+    if (math_classify_lattice(sym, 2U, &lr, scratch) != 0) {
         return -1;
     }
     out->signature = (int32_t)lr.signature;
@@ -927,8 +940,8 @@ int math_preset_lie_cartan(uint32_t lie_id, int64_t *mat_out, uint32_t *rank_out
     return 0;
 }
 
-int math_classify_lie(uint32_t lie_id, math_lie_res_t *out) {
-    if (out == NULL || lie_id >= MATH_LIE_COUNT) {
+int math_classify_lie(uint32_t lie_id, math_lie_res_t *out, math_ring0_scratch_t *scratch) {
+    if (out == NULL || scratch == NULL || lie_id >= MATH_LIE_COUNT) {
         return -1;
     }
     math_memzero(out, sizeof(*out));
@@ -938,7 +951,7 @@ int math_classify_lie(uint32_t lie_id, math_lie_res_t *out) {
         return -1;
     }
     int64_t det = 0;
-    if (math_bareiss_det_i64(cartan, rk, &det) != 0) {
+    if (math_bareiss_det_i64(cartan, rk, &det, scratch) != 0) {
         return -1;
     }
     out->lie_id = lie_id;
@@ -1029,8 +1042,9 @@ int math_preset_perm_mat(uint32_t preset_id, int64_t *mat_out, uint32_t *n_out) 
     return 0;
 }
 
-int math_compare_perm_det(const int64_t *mat, uint32_t n, math_perm_det_res_t *out) {
-    if (mat == NULL || out == NULL || n == 0U || n > MATH_MAX_PERM_N) {
+int math_compare_perm_det(const int64_t *mat, uint32_t n, math_perm_det_res_t *out,
+                          math_ring0_scratch_t *scratch) {
+    if (mat == NULL || out == NULL || scratch == NULL || n == 0U || n > MATH_MAX_PERM_N) {
         return -1;
     }
     math_memzero(out, sizeof(*out));
@@ -1038,7 +1052,7 @@ int math_compare_perm_det(const int64_t *mat, uint32_t n, math_perm_det_res_t *o
     if (math_ryser_perm_i64(mat, n, &out->perm_val) != 0) {
         return -1;
     }
-    if (math_bareiss_det_i64(mat, n, &out->det_val) != 0) {
+    if (math_bareiss_det_i64(mat, n, &out->det_val, scratch) != 0) {
         return -1;
     }
     out->split_witness = (out->perm_val != out->det_val) ? 1U : 0U;

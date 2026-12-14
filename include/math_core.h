@@ -215,10 +215,22 @@ int64_t math_sdiv_i64(int64_t a, int64_t b);
 uint64_t math_gcd_u64(uint64_t a, uint64_t b);
 int64_t math_xgcd_i64(int64_t a, int64_t b, int64_t *x_out, int64_t *y_out);
 
-int math_bareiss_det_i64(const int64_t *mat, uint32_t n, int64_t *det_out);
-int math_snf_i64(const int64_t *mat, uint32_t rows, uint32_t cols, math_snf_res_t *out);
-int math_compute_homology(const math_complex_t *cx, math_homology_res_t *out);
-int math_classify_lattice(const int64_t *mat, uint32_t n, math_lattice_res_t *out);
+typedef struct {
+#if defined(__cplusplus)
+    alignas(16) uint8_t bytes[18432U];
+#else
+    _Alignas(16) uint8_t bytes[18432U];
+#endif
+} math_ring0_scratch_t;
+
+int math_bareiss_det_i64(const int64_t *mat, uint32_t n, int64_t *det_out,
+                         math_ring0_scratch_t *scratch);
+int math_snf_i64(const int64_t *mat, uint32_t rows, uint32_t cols, math_snf_res_t *out,
+                 math_ring0_scratch_t *scratch);
+int math_compute_homology(const math_complex_t *cx, math_homology_res_t *out,
+                          math_ring0_scratch_t *scratch);
+int math_classify_lattice(const int64_t *mat, uint32_t n, math_lattice_res_t *out,
+                          math_ring0_scratch_t *scratch);
 int math_classify_surface(uint32_t orientable, int32_t chi, math_surface_res_t *out);
 int math_classify_manifold_dim(uint32_t dim, uint32_t pi1_trivial, math_surgery_res_t *out);
 
@@ -226,13 +238,15 @@ int math_preset_lattice(uint32_t preset_id, int64_t *mat_out, uint32_t *n_out);
 int math_preset_complex(uint32_t preset_id, math_complex_t *cx_out);
 
 int math_preset_knot(uint32_t preset_id, int64_t seifert_out[4]);
-int math_classify_knot_seifert(const int64_t seifert[4], math_knot_res_t *out);
+int math_classify_knot_seifert(const int64_t seifert[4], math_knot_res_t *out,
+                               math_ring0_scratch_t *scratch);
 int math_preset_lie_cartan(uint32_t lie_id, int64_t *mat_out, uint32_t *rank_out,
                            uint32_t *coxeter_out, uint32_t *dim_out, uint32_t *simply_laced_out);
-int math_classify_lie(uint32_t lie_id, math_lie_res_t *out);
+int math_classify_lie(uint32_t lie_id, math_lie_res_t *out, math_ring0_scratch_t *scratch);
 int math_ryser_perm_i64(const int64_t *mat, uint32_t n, int64_t *perm_out);
 int math_preset_perm_mat(uint32_t preset_id, int64_t *mat_out, uint32_t *n_out);
-int math_compare_perm_det(const int64_t *mat, uint32_t n, math_perm_det_res_t *out);
+int math_compare_perm_det(const int64_t *mat, uint32_t n, math_perm_det_res_t *out,
+                          math_ring0_scratch_t *scratch);
 uint64_t math_tensor_price_cut_lb(uint64_t bits, uint64_t min_dist);
 
 uint64_t math_fnv1a_u64(const void *data, size_t len);
