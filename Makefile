@@ -9,6 +9,7 @@ CC ?= clang
 CLANG_TIDY ?= $(shell command -v clang-tidy || echo /opt/homebrew/opt/llvm/bin/clang-tidy)
 CLANG_FORMAT ?= $(shell command -v clang-format || echo /opt/homebrew/opt/llvm/bin/clang-format)
 PYTHON ?= python3
+AUDITOR ?= $(shell command -v auditor || echo $(HOME)/.local/bin/auditor)
 JOBS ?= 4
 
 UNAME_S := $(shell uname -s)
@@ -25,6 +26,7 @@ C17_HOST_FLAGS := $(C17_COMMON_FLAGS)
 
 SCHEMA_HDR := build/math_schema_abi.h
 RING0_OBJ := build/math_ring0.o
+CEGAR_RING0_OBJ := build/math_cegar_ring0.o
 MATH_BIN := build/math
 
 OLEANS := \
@@ -306,8 +308,11 @@ fast-verify: fast-lean test
 	@echo "[MATH] INCREMENTAL FAST-VERIFY PASSED."
 
 test: $(MATH_BIN) gate2 gate3 gate4
+	$(CC) $(C17_RING0_FLAGS) -c src/math_cegar_ring0.c -o $(CEGAR_RING0_OBJ)
+	$(AUDITOR) asm $(CEGAR_RING0_OBJ) --ring0-gate --strict
+	$(AUDITOR) bug --check-nsw --strict src/math_cegar_ring0.c
 	$(CC) $(C17_RING0_FLAGS) -c tests/test_ring0_headers.c -o build/test_ring0_headers_r0.o
-	cc -std=c17 -Wall -Wextra -Werror -Iinclude -isystem $(FLOW_DIR)/core -isystem $(FLOW_DIR)/sdk tests/test_ring0_headers.c -o build/test_ring0_headers
+	cc -std=c17 -Wall -Wextra -Werror -Iinclude -isystem $(FLOW_DIR)/core -isystem $(FLOW_DIR)/sdk tests/test_ring0_headers.c $(CEGAR_RING0_OBJ) -o build/test_ring0_headers
 	./build/test_ring0_headers
 	$(PYTHON) tools/cegar_boundary_probe.py --selftest
 

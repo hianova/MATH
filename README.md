@@ -61,7 +61,7 @@ Built on [`FLOW`](../FLOW) (`Flow.Schema` 64-byte hardware-aligned arena ABI + `
 | **Gate 7** | `make gate7` | Bit-exact deterministic replay across `selftest`, lattice, homology, surgery, knot, Lie, perm-det, `check-nt`, `classify-frontier`, `check-walsh`, & `check-capset` |
 | **Distill** | `make distill` | `experiments/math_mdl_distill.py`: `0` dead struct fields, `0` unused hypotheses, `.infp v2` SHA-256 decode + isolated `Challenge` replay |
 | **SMT2** | `z3 proofs/math_falsify.smt2` | 19 QF_LIA decidability, anti-vacuity, LP duality, UG frustration, twin prime mod-6, K3 Hodge Euler, 2D Gram congruence, Walsh butterfly, $\mathfrak{su}(2)$ Casimir spacing, $\mathbb{F}_3^n$ zero-3AP & theory-falsification checks |
-| **CEGAR** | `python3 tools/cegar_boundary_probe.py --selftest` | Shared pure-stdlib CEGAR counterexample-attribution loop & `searu_hybrid_ascent_int` monotone discrete-continuous ascent helper |
+| **CEGAR** | `make test` (`include/math_cegar_ring0.h`, `src/math_cegar_ring0.c`, `tools/cegar_boundary_probe.py`) | Pure-GPR Ring-0 bitmask CEGAR (`auditor asm --ring0-gate --strict`, `auditor bug --check-nsw --strict`, 16,384-row benchmark) + shared pure-stdlib `searu_hybrid_ascent_int` helper |
 
 ---
 

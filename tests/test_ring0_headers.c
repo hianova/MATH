@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include <stdio.h>
+#include <time.h>
 
+#include "math_cegar_ring0.h"
 #include "math_field_ring0.h"
 #include "math_polytope_ring0.h"
 #include "math_solver_ring0.h"
@@ -83,6 +85,94 @@ int main(void) {
         fails++;
     }
 
-    printf("[test_ring0_headers] polytope+field+solver C17 unit checks PASS | fails=%d\n", fails);
+    /* 4. math_cegar_ring0.h unit & 16,384-row x 64-cand benchmark checks */
+    if (math_cegar_popcount_u64(UINT64_C(0)) != 0U ||
+        math_cegar_popcount_u64(UINT64_C(0xFFFFFFFFFFFFFFFF)) != 64U ||
+        math_cegar_popcount_u64(UINT64_C(0x0F0F0F0F5555AAAA)) != 32U) {
+        fprintf(stderr, "FAIL cegar popcount\n");
+        fails++;
+    }
+    if (!math_cegar_better_ratio(3U, 4U, 2U, 3U) ||
+        math_cegar_better_ratio(2U, 3U, 3U, 4U) ||
+        math_cegar_better_ratio(1U, 0U, 1U, 2U) ||
+        !math_cegar_better_ratio(1U, 2U, 0U, 0U)) {
+        fprintf(stderr, "FAIL cegar better_ratio\n");
+        fails++;
+    }
+    if (!math_searu_accept_i64(-3, 4U, -2, 3U) ||
+        math_searu_accept_i64(-2, 3U, -3, 4U) ||
+        !math_searu_accept_i64(-1, 1U, 0, 1U) ||
+        !math_searu_accept_i64(INT64_MIN, 3U, INT64_MIN + 1, 3U) ||
+        !math_searu_accept_i64(100, 300U, 101, 300U) ||
+        math_searu_accept_i64(1, 0U, 1, 1U)) {
+        fprintf(stderr, "FAIL searu_accept_i64\n");
+        fails++;
+    }
+
+    enum { CEGAR_WORDS = 256U, CEGAR_CANDS = 64U };
+    static uint64_t cand_masks[CEGAR_CANDS * CEGAR_WORDS];
+    static uint64_t viol_words[CEGAR_WORDS];
+    static uint64_t train_words[CEGAR_WORDS];
+    static uint64_t adv_words[CEGAR_WORDS];
+
+    uint64_t rng = UINT64_C(0x9E3779B97F4A7C15);
+    for (uint32_t w = 0U; w < CEGAR_WORDS; ++w) {
+        rng = rng * UINT64_C(6364136223846793005) + UINT64_C(1442695040888963407);
+        train_words[w] = rng | UINT64_C(0x5555555555555555);
+        rng = rng * UINT64_C(6364136223846793005) + UINT64_C(1442695040888963407);
+        viol_words[w] = rng & (~train_words[w] | UINT64_C(0x0000FFFF0000FFFF));
+        adv_words[w] = (rng >> 7U) ^ (UINT64_C(1) << (w & 63U));
+    }
+    for (uint32_t c = 0U; c < CEGAR_CANDS; ++c) {
+        for (uint32_t w = 0U; w < CEGAR_WORDS; ++w) {
+            rng = rng * UINT64_C(6364136223846793005) + UINT64_C(1442695040888963407);
+            uint64_t m = rng & train_words[w];
+            if (c == 42U) {
+                /* Plant candidate 42: blocks nearly all violations while preserving all train rows */
+                m = train_words[w] & (~viol_words[w]);
+            }
+            cand_masks[(size_t)c * CEGAR_WORDS + w] = m;
+        }
+    }
+
+    clock_t t0 = clock();
+    math_cegar_candidate_t best = {0U, 0U, 0U, 0U, 0U};
+    bool ok_stump = math_cegar_select_best_stump(
+        cand_masks, CEGAR_CANDS, CEGAR_WORDS, viol_words, train_words, adv_words,
+        8000U, &best);
+    clock_t t1 = clock();
+
+    /* Independent bit-by-bit reference verification on winner */
+    uint32_t ref_vb = 0U;
+    uint32_t ref_tk = 0U;
+    uint32_t ref_ak = 0U;
+    for (uint32_t w = 0U; w < CEGAR_WORDS; ++w) {
+        uint64_t p = cand_masks[(size_t)best.feature_idx * CEGAR_WORDS + w];
+        for (uint32_t b = 0U; b < 64U; ++b) {
+            uint64_t bit = UINT64_C(1) << b;
+            if (((p & bit) == 0U) && ((viol_words[w] & bit) != 0U)) {
+                ref_vb++;
+            }
+            if (((p & bit) != 0U) && ((train_words[w] & bit) != 0U)) {
+                ref_tk++;
+            }
+            if (((p & bit) != 0U) && ((adv_words[w] & bit) != 0U)) {
+                ref_ak++;
+            }
+        }
+    }
+    if (!ok_stump || best.feature_idx != 42U || best.viol_blocked != ref_vb ||
+        best.train_kept != ref_tk || best.adv_kept != ref_ak ||
+        best.train_kept < 8000U) {
+        fprintf(stderr, "FAIL cegar select_best_stump ok=%d idx=%u vb=%u/%u tk=%u/%u\n",
+                ok_stump ? 1 : 0, best.feature_idx, best.viol_blocked, ref_vb,
+                best.train_kept, ref_tk);
+        fails++;
+    }
+    long dt_ticks = (long)(t1 - t0);
+    printf("[test_ring0_headers] cegar 16384-row x 64-cand best=%u viol_blocked=%u train_kept=%u adv_kept=%u ticks=%ld\n",
+           best.feature_idx, best.viol_blocked, best.train_kept, best.adv_kept, dt_ticks);
+
+    printf("[test_ring0_headers] polytope+field+solver+cegar C17 unit checks PASS | fails=%d\n", fails);
     return (fails == 0) ? 0 : 1;
 }
