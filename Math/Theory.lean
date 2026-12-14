@@ -7,6 +7,7 @@
   Zero IO, zero `sorryAx`, zero `Lean.ofReduceBool`.
 -/
 import Math.Ring0Core
+import Math.TensorGeometry
 import Math.Algebra
 import Math.Lattice
 import Math.Homology

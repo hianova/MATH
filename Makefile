@@ -31,6 +31,7 @@ MATH_BIN := build/math
 
 OLEANS := \
 	build/lean/Math/Ring0Core.olean \
+	build/lean/Math/TensorGeometry.olean \
 	build/lean/Math/Algebra.olean \
 	build/lean/Math/Lattice.olean \
 	build/lean/Math/Homology.olean \
@@ -59,6 +60,10 @@ all: lean $(RING0_OBJ) $(MATH_BIN)
 lean: $(OLEANS) $(SCHEMA_HDR)
 
 build/lean/Math/Ring0Core.olean: Math/Ring0Core.lean
+	@mkdir -p build/lean/Math
+	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -DwarningAsError=true -R . -o $@ $<
+
+build/lean/Math/TensorGeometry.olean: Math/TensorGeometry.lean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -DwarningAsError=true -R . -o $@ $<
 
@@ -122,7 +127,7 @@ build/lean/Math/RamseyR3333Cert.olean: Math/RamseyR3333Cert.lean build/lean/Math
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -DwarningAsError=true -R . -o $@ $<
 
-build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/Ring0Core.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/ExtremalWitnesses.olean build/lean/Math/RadoInfiniteCert.olean build/lean/Math/FrontierWitnessCert.olean build/lean/Math/Wave4RamseyCert.olean build/lean/Math/RamseyR3333Cert.olean
+build/lean/Math/Theory.olean: Math/Theory.lean build/lean/Math/Ring0Core.olean build/lean/Math/TensorGeometry.olean build/lean/Math/Combinatorics.olean build/lean/Math/MillenniumAndPrimes.olean build/lean/Math/FiniteForm.olean build/lean/Math/AdditiveSpectrum.olean build/lean/Math/ExtremalWitnesses.olean build/lean/Math/RadoInfiniteCert.olean build/lean/Math/FrontierWitnessCert.olean build/lean/Math/Wave4RamseyCert.olean build/lean/Math/RamseyR3333Cert.olean
 	@mkdir -p build/lean/Math
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) -R . -o $@ $<
 
@@ -159,6 +164,7 @@ fmt:
 
 MATH_SUBMODS := \
 	Ring0Core \
+	TensorGeometry \
 	Algebra \
 	Lattice \
 	Homology \
