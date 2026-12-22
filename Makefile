@@ -317,7 +317,7 @@ test: $(MATH_BIN) gate2 gate3 gate4
 	$(CC) $(C17_RING0_FLAGS) -c src/math_cegar_ring0.c -o $(CEGAR_RING0_OBJ)
 	$(AUDITOR) asm $(CEGAR_RING0_OBJ) --ring0-gate --strict
 	$(AUDITOR) bug --check-nsw --strict src/math_cegar_ring0.c
-	$(CC) $(C17_RING0_FLAGS) -c tests/test_ring0_headers.c -o build/test_ring0_headers_r0.o
+	$(CC) $(C17_RING0_FLAGS) -c tests/test_ring0_headers.c -o build/test_headers_host.o
 	cc -std=c17 -Wall -Wextra -Werror -Iinclude -isystem $(FLOW_DIR)/core -isystem $(FLOW_DIR)/sdk tests/test_ring0_headers.c $(CEGAR_RING0_OBJ) -o build/test_ring0_headers
 	./build/test_ring0_headers
 	$(PYTHON) tools/cegar_boundary_probe.py --selftest
