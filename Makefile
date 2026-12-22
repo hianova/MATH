@@ -60,7 +60,7 @@ OLEANS := \
 	build/lean/Math.olean
 
 C_SOURCES := src/math_ring0.c src/math_cli.c src/math_hensel_ring0.c
-C_HEADERS := include/math_core.h include/math_wire.h include/math_hensel_ring0.h src/math_cert.h
+C_HEADERS := include/math_core.h include/math_gram_walsh_ring0.h include/math_snf_ring0.h include/math_wire.h include/math_hensel_ring0.h src/math_cert.h
 HOST_HEADERS := include/math_cegar_host.h include/math_cegar_io.h
 HOST_SOURCES := src/math_cegar_host.c src/math_cegar_io.c
 
@@ -154,7 +154,7 @@ $(SCHEMA_HDR): Math.lean build/lean/Math.olean
 	@mkdir -p build
 	LEAN_PATH="$(LEAN_SEARCH)" $(LEAN) --run Math.lean emit-schema $@
 
-$(RING0_OBJ): src/math_ring0.c include/math_core.h include/math_wire.h $(SCHEMA_HDR)
+$(RING0_OBJ): src/math_ring0.c include/math_core.h include/math_gram_walsh_ring0.h include/math_snf_ring0.h include/math_wire.h $(SCHEMA_HDR)
 	@mkdir -p build
 	$(CC) $(C17_RING0_FLAGS) -c src/math_ring0.c -o $@
 

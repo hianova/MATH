@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-#include "flow_gram_walsh_ring0.h"
-#include "flow_snf_ring0.h"
+#include "math_gram_walsh_ring0.h"
+#include "math_snf_ring0.h"
 #include "math_core.h"
 #include "math_wire.h"
 
