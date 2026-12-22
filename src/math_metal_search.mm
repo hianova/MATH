@@ -20,11 +20,12 @@ constexpr uint32_t kS6Stride = 640;
 
 uint32_t cpu_weak_schur_conflicts(const uint8_t *c, uint32_t n) {
     uint32_t conflicts = 0;
-    for (uint32_t a = 1; a <= n; ++a) {
+    for (uint32_t a = 1; a < n; ++a) {
         const uint8_t ca = c[a];
-        const uint32_t bmax = n - a;
-        for (uint32_t b = a + 1; b <= bmax; ++b) {
-            if (c[b] == ca && c[a + b] == ca) {
+        for (uint32_t b = a + 1; b < n; ++b) {
+            const size_t s = (size_t)a + (size_t)b;
+            if (s > (size_t)n) break;
+            if (c[b] == ca && c[s] == ca) {
                 ++conflicts;
             }
         }
