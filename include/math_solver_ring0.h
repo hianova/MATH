@@ -352,19 +352,19 @@ MATH_R0_INL math_r0_flwa_status_t math_r0_flwa_validate(
     const uint8_t *payload = NULL;
     if (!flow_data_env_validate(buf, buf_len, expected_schema_hash, &hdr, &payload) ||
         hdr == NULL || payload == NULL) {
-        if (flow_ir_wire_read_le32(buf + 0U) != FLOW_DATA_ENV_MAGIC) {
+        if (flow_read_le32(buf + 0U) != FLOW_DATA_ENV_MAGIC) {
             return MATH_R0_FLWA_ERR_BAD_MAGIC;
         }
-        if (flow_ir_wire_read_le16(buf + 4U) != FLOW_DATA_ENV_VERSION) {
+        if (flow_read_le16(buf + 4U) != FLOW_DATA_ENV_VERSION) {
             return MATH_R0_FLWA_ERR_BAD_VERSION;
         }
         if (expected_schema_hash != UINT64_C(0) &&
-            flow_ir_wire_read_le64(buf + 8U) != expected_schema_hash) {
+            flow_read_le64(buf + 8U) != expected_schema_hash) {
             return MATH_R0_FLWA_ERR_BAD_SCHEMA;
         }
-        uint32_t rec_sz = flow_ir_wire_read_le32(buf + 24U);
-        uint32_t rec_cnt = flow_ir_wire_read_le32(buf + 28U);
-        uint32_t pay_b = flow_ir_wire_read_le32(buf + 32U);
+        uint32_t rec_sz = flow_read_le32(buf + 24U);
+        uint32_t rec_cnt = flow_read_le32(buf + 28U);
+        uint32_t pay_b = flow_read_le32(buf + 32U);
         if ((uint64_t)rec_cnt * (uint64_t)rec_sz != (uint64_t)pay_b) {
             return MATH_R0_FLWA_ERR_SIZE_MISMATCH;
         }
@@ -383,7 +383,7 @@ MATH_R0_INL math_r0_flwa_status_t math_r0_flwa_validate(
         *out_payload = buf + (size_t)FLOW_DATA_ENV_HDR_BYTES;
     }
     if (out_payload_bytes != NULL) {
-        *out_payload_bytes = flow_ir_wire_read_le32((const uint8_t *)hdr + 32U);
+        *out_payload_bytes = flow_read_le32((const uint8_t *)hdr + 32U);
     }
     return MATH_R0_FLWA_OK;
 }
