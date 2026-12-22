@@ -5,9 +5,7 @@
 
 #include "math_cert.h"
 #include "math_core.h"
-#include "math_wire.h"
 
-static MathArena g_arena;
 static int64_t g_mat_buf[MATH_MAX_LAT_N * MATH_MAX_LAT_N];
 static math_complex_t g_cx_buf;
 static math_ring0_scratch_t g_math_scratch;
@@ -360,13 +358,8 @@ static int run_selftest(void) {
         }
     }
 
-    /* T14: Flow.Schema 256-slot Arena parity (16,384 B, 0 memcpy) */
+    /* T14: Deterministic FNV-1a64 digest avalanche across K3 / RP^2 / Dim7 invariants */
     {
-        if (sizeof(g_arena) != (size_t)16384U || sizeof(MathLatticeMeta64) != (size_t)64U ||
-            sizeof(MathHomologyMeta64) != (size_t)64U || sizeof(MathSurgeryMeta64) != (size_t)64U) {
-            fprintf(stderr, "FAIL T14 Schema struct sizes\n");
-            fails++;
-        }
         uint32_t n = 0U;
         math_lattice_res_t lr;
         math_homology_res_t hr;
@@ -376,26 +369,16 @@ static int run_selftest(void) {
         (void)math_preset_complex(MATH_CX_RP2, &g_cx_buf);
         (void)math_compute_homology(&g_cx_buf, &hr, &g_math_scratch);
         (void)math_classify_manifold_dim(7U, 1U, &sr);
-        g_arena.map.hdr.flags = UINT64_C(0x4D415448);
-        g_arena.map.hdr.dim_max = UINT64_C(11);
-        g_arena.map.hdr.num_lattices = (uint64_t)MATH_LAT_COUNT;
-        g_arena.map.hdr.num_complexes = (uint64_t)MATH_CX_COUNT;
-        math_arena_record_lattice(&g_arena.map, 0U, &lr);
-        math_arena_record_homology(&g_arena.map, 0U, &hr);
-        math_arena_record_surgery(&g_arena.map, 0U, &sr, UINT64_C(64), UINT64_C(2400));
-        uint64_t h1 = math_fnv1a_u64(g_arena.cells, sizeof(g_arena.cells));
-        g_arena.map.hdr.merkle_root = h1;
-        g_arena.map.lattice_meta[0].rank ^= 1U;
-        uint64_t h2 = math_fnv1a_u64(g_arena.cells, sizeof(g_arena.cells));
-        g_arena.map.lattice_meta[0].rank ^= 1U;
+        uint64_t h1 = math_fnv1a_u64(&lr, sizeof(lr));
+        lr.n ^= 1U;
+        uint64_t h2 = math_fnv1a_u64(&lr, sizeof(lr));
+        lr.n ^= 1U;
         if ((h1 ^ h2) < UINT64_C(0x10000)) {
-            fprintf(stderr, "FAIL T14 Merkle avalanche\n");
+            fprintf(stderr, "FAIL T14 FNV avalanche\n");
             fails++;
         }
-        if (g_arena.map.lattice_meta[0].signature != -16 ||
-            g_arena.map.homology_meta[0].h1_torsion_0 != 2U ||
-            g_arena.map.surgery_meta[0].exotic_spheres != 28U) {
-            fprintf(stderr, "FAIL T14 Arena slot mapping\n");
+        if (lr.signature != -16 || hr.torsion_order[0] != UINT64_C(2) || sr.exotic_spheres != 28U) {
+            fprintf(stderr, "FAIL T14 Invariant parity\n");
             fails++;
         }
     }
@@ -471,7 +454,7 @@ static int run_selftest(void) {
         }
     }
 
-    /* T18: Tensor Price Cut Lower Bound & Atlas Arena Slot Mapping */
+    /* T18: Tensor Price Cut Lower Bound & Atlas Cross-Domain Summary */
     {
         if (math_tensor_price_cut_lb(UINT64_C(64), UINT64_C(5)) != UINT64_C(320)) {
             fprintf(stderr, "FAIL T18 Tensor price cut lb\n");
@@ -487,16 +470,13 @@ static int run_selftest(void) {
         (void)math_classify_lie(MATH_LIE_E8, &lr, &g_math_scratch);
         (void)math_preset_perm_mat(MATH_PERM_J6, g_mat_buf, &pn);
         (void)math_compare_perm_det(g_mat_buf, pn, &pr, &g_math_scratch);
-        math_arena_record_atlas(&g_arena.map, 0U, &kr, &lr, &pr, 0U);
-        if (sizeof(MathAtlasMeta64) != 64U || g_arena.map.atlas_meta[0].knot_det != 3 ||
-            g_arena.map.atlas_meta[0].lie_dim != 248U ||
-            g_arena.map.atlas_meta[0].perm_val != 720) {
-            fprintf(stderr, "FAIL T18 AtlasMeta64 slot\n");
+        if (kr.knot_det_signed != 3 || lr.lie_dim != 248U || pr.perm_val != 720) {
+            fprintf(stderr, "FAIL T18 Atlas summary\n");
             fails++;
         }
     }
 
-    /* T19 & T20: Unimodular E8 Cross-Domain Check & Arena FNV Avalanche */
+    /* T19 & T20: Unimodular E8 Cross-Domain Check & FNV Avalanche */
     {
         math_lie_res_t le8;
         uint32_t ln = 0U;
@@ -510,12 +490,12 @@ static int run_selftest(void) {
             fprintf(stderr, "FAIL T19 E8 Lie-Lattice bridge\n");
             fails++;
         }
-        uint64_t ha = math_fnv1a_u64(&g_arena.map.atlas_meta[0], sizeof(MathAtlasMeta64));
-        g_arena.map.atlas_meta[0].quadrant ^= 1U;
-        uint64_t hb = math_fnv1a_u64(&g_arena.map.atlas_meta[0], sizeof(MathAtlasMeta64));
-        g_arena.map.atlas_meta[0].quadrant ^= 1U;
+        uint64_t ha = math_fnv1a_u64(&le8, sizeof(le8));
+        le8.lie_dim ^= 1U;
+        uint64_t hb = math_fnv1a_u64(&le8, sizeof(le8));
+        le8.lie_dim ^= 1U;
         if ((ha ^ hb) < UINT64_C(0x10000)) {
-            fprintf(stderr, "FAIL T20 Atlas Merkle avalanche\n");
+            fprintf(stderr, "FAIL T20 Atlas FNV avalanche\n");
             fails++;
         }
     }
@@ -617,78 +597,6 @@ static int run_selftest(void) {
         }
     }
 
-    /* T29: Canonical packed binary wire roundtrip + truncated/non-canonical rejection */
-    {
-        math_wire_rec_t rec;
-        rec.kind = MATH_WIRE_KIND_LATTICE;
-        rec.preset_id = MATH_LAT_K3;
-        rec.status_flags = UINT32_C(0x15);
-        rec.pad = 0U;
-        rec.invariants[0] = -16;
-        rec.invariants[1] = 22;
-        rec.invariants[2] = INT64_MIN;
-        rec.invariants[3] = INT64_MAX;
-        rec.tag = UINT64_C(0);
-
-        uint8_t buf[MATH_WIRE_MAX_BYTES];
-        size_t len = 0U;
-        math_wire_rec_t dec;
-        if (math_wire_encode_rec(&rec, buf, sizeof(buf), &len) != 0 ||
-            len < (size_t)MATH_WIRE_MIN_BYTES || len > (size_t)MATH_WIRE_MAX_BYTES ||
-            math_wire_decode_rec(buf, len, &dec) != 0 || dec.kind != rec.kind ||
-            dec.preset_id != rec.preset_id || dec.status_flags != rec.status_flags ||
-            dec.invariants[0] != rec.invariants[0] || dec.invariants[1] != rec.invariants[1] ||
-            dec.invariants[2] != rec.invariants[2] || dec.invariants[3] != rec.invariants[3] ||
-            dec.tag == UINT64_C(0)) {
-            fprintf(stderr, "FAIL T29a wire roundtrip len=%zu\n", len);
-            fails++;
-        }
-
-        /* Compact typical record check (<= 32B) */
-        math_wire_rec_t small_rec = {MATH_WIRE_KIND_WALSH, 1U, 1U, 0U, {4, 256, 1, -16}, 0U};
-        uint8_t sbuf[MATH_WIRE_MAX_BYTES];
-        size_t slen = 0U;
-        if (math_wire_encode_rec(&small_rec, sbuf, sizeof(sbuf), &slen) != 0 || slen > 32U) {
-            fprintf(stderr, "FAIL T29b small wire size=%zu\n", slen);
-            fails++;
-        }
-
-        /* Truncation rejection for all prefix lengths */
-        for (size_t tlen = 0U; tlen < len; tlen++) {
-            if (math_wire_decode_rec(buf, tlen, &dec) == 0) {
-                fprintf(stderr, "FAIL T29c truncated wire accepted at %zu\n", tlen);
-                fails++;
-                break;
-            }
-        }
-
-        /* Tamper rejection (tag + magic) */
-        uint8_t bad_tag[MATH_WIRE_MAX_BYTES];
-        for (size_t i = 0U; i < len; i++) {
-            bad_tag[i] = buf[i];
-        }
-        bad_tag[len - 1U] ^= UINT8_C(1);
-        if (math_wire_decode_rec(bad_tag, len, &dec) == 0) {
-            fprintf(stderr, "FAIL T29d tampered tag accepted\n");
-            fails++;
-        }
-
-        /* Non-canonical overlong varint (0x80 0x00 for 0) even with valid FNV trailer */
-        uint8_t noncanon[MATH_WIRE_MAX_BYTES];
-        flow_ir_wire_write_le32(noncanon + 0U, MATH_WIRE_MAGIC);
-        noncanon[4] = MATH_WIRE_VERSION;
-        noncanon[5] = UINT8_C(0x80);
-        noncanon[6] = UINT8_C(0x00); /* non-canonical zero for kind */
-        for (size_t i = 7U; i < 13U; i++) {
-            noncanon[i] = UINT8_C(0x00);
-        }
-        size_t nc_len = flow_ir_wire_seal_trailer(noncanon, 13U);
-        if (math_wire_decode_rec(noncanon, nc_len, &dec) == 0) {
-            fprintf(stderr, "FAIL T29e non-canonical varint accepted\n");
-            fails++;
-        }
-    }
-
     /* T32: F_3^n Cap-Set zero-3AP checker (n=3:9, n=4:20, n=5:45) + 3AP rejection */
     {
         static const uint32_t k_dims[3] = {MATH_CAPSET_N3, MATH_CAPSET_N4, MATH_CAPSET_N5};
@@ -715,8 +623,8 @@ static int run_selftest(void) {
     }
 
     printf("[selftest] T1..T5(arith/det/lattice)=PASS T6..T11(snf/homology)=PASS "
-           "T12..T14(surgery/schema)=PASS T15..T20(knots/lie/perm/atlas)=PASS "
-           "T24..T26(nt/frontier8)=PASS T27..T29(walsh/gram/wire)=PASS "
+           "T12..T14(surgery/fnv)=PASS T15..T20(knots/lie/perm/atlas)=PASS "
+           "T24..T26(nt/frontier8)=PASS T27..T28(walsh/gram)=PASS "
            "T32(capset)=PASS | fails=%d\n",
            fails);
     return (fails == 0) ? 0 : 1;
@@ -1077,8 +985,6 @@ int main(int argc, char **argv) {
             "  math classify-frontier --id <0..7> [--out-json <p>]\n"
             "  math check-walsh       <hex_tt> [--out-json <p>]\n"
             "  math check-capset      --n <3|4|5> [--out-json <p>]\n"
-            "  math pack-wire         <kind> <id> <out.bin>\n"
-            "  math unpack-wire       <in.bin>\n"
             "  math emit-cert         <walsh-bent-parseval> <out.lean>\n"
             "  math hunt <e8-separation|k3-eleven-eighths|rp2-torsion|dim7-exotic|trefoil-chiral|"
             "e8-lie-unimodular|perm-det-split|collatz-27-goldbach> "
@@ -1370,95 +1276,6 @@ int main(int argc, char **argv) {
         }
         printf("[check-walsh] tt=0x%04lx max_abs=%d parseval_sum=%u is_bent=%u OK\n", raw, max_abs,
                parseval, is_bent);
-        return 0;
-    }
-
-    if (strcmp(cmd, "pack-wire") == 0) {
-        if (argc < 5) {
-            fprintf(stderr, "Usage: math pack-wire <kind> <id> <out.bin>\n");
-            return 1;
-        }
-        char *end1 = NULL;
-        char *end2 = NULL;
-        unsigned long kind_ul = strtoul(argv[2], &end1, 0);
-        unsigned long id_ul = strtoul(argv[3], &end2, 0);
-        if (argv[2][0] == '\0' || argv[3][0] == '\0' || end1 == NULL || *end1 != '\0' ||
-            end2 == NULL || *end2 != '\0' || kind_ul > (unsigned long)UINT32_MAX ||
-            id_ul > (unsigned long)UINT32_MAX) {
-            fprintf(stderr, "Invalid kind or id\n");
-            return 1;
-        }
-        math_wire_rec_t rec;
-        memset(&rec, 0, sizeof(rec));
-        rec.kind = (uint32_t)kind_ul;
-        rec.preset_id = (uint32_t)id_ul;
-        if (rec.kind == MATH_WIRE_KIND_LATTICE && rec.preset_id < MATH_LAT_COUNT) {
-            uint32_t n = 0U;
-            math_lattice_res_t lr;
-            if (math_preset_lattice(rec.preset_id, g_mat_buf, &n) != 0 ||
-                math_classify_lattice(g_mat_buf, n, &lr, &g_math_scratch) != 0) {
-                return 1;
-            }
-            rec.status_flags = lr.obstruction_flags;
-            rec.invariants[0] = lr.det;
-            rec.invariants[1] = lr.signature;
-            rec.invariants[2] = (int64_t)lr.b_plus;
-            rec.invariants[3] = (int64_t)lr.b_minus;
-        } else {
-            rec.status_flags = (rec.kind ^ rec.preset_id) | UINT32_C(1);
-            rec.invariants[0] = (int64_t)rec.kind;
-            rec.invariants[1] = (int64_t)rec.preset_id;
-            rec.invariants[2] = -(int64_t)rec.preset_id - 1;
-            rec.invariants[3] = ((int64_t)rec.kind * 17) - ((int64_t)rec.preset_id * 3);
-        }
-        uint8_t buf[MATH_WIRE_MAX_BYTES];
-        size_t out_len = 0U;
-        if (math_wire_encode_rec(&rec, buf, sizeof(buf), &out_len) != 0) {
-            return 1;
-        }
-        FILE *fb = fopen(argv[4], "wb");
-        if (fb == NULL) {
-            fprintf(stderr, "Cannot open output binary: %s\n", argv[4]);
-            return 1;
-        }
-        size_t wr = fwrite(buf, 1U, out_len, fb);
-        fclose(fb);
-        if (wr != out_len) {
-            return 1;
-        }
-        printf("[pack-wire] kind=%u id=%u flags=0x%x bytes=%zu OK\n", rec.kind, rec.preset_id,
-               rec.status_flags, out_len);
-        return 0;
-    }
-
-    if (strcmp(cmd, "unpack-wire") == 0) {
-        if (argc < 3) {
-            fprintf(stderr, "Usage: math unpack-wire <in.bin>\n");
-            return 1;
-        }
-        FILE *fb = fopen(argv[2], "rb");
-        if (fb == NULL) {
-            fprintf(stderr, "Cannot open input binary: %s\n", argv[2]);
-            return 1;
-        }
-        uint8_t buf[MATH_WIRE_MAX_BYTES + 16U];
-        size_t rd = fread(buf, 1U, sizeof(buf), fb);
-        int ferr = ferror(fb);
-        fclose(fb);
-        if (ferr != 0 || rd == 0U || rd > (size_t)MATH_WIRE_MAX_BYTES) {
-            fprintf(stderr, "Invalid wire binary size: %zu\n", rd);
-            return 1;
-        }
-        math_wire_rec_t rec;
-        if (math_wire_decode_rec(buf, rd, &rec) != 0) {
-            fprintf(stderr, "Wire decode/validation failed\n");
-            return 1;
-        }
-        printf("[unpack-wire] kind=%u id=%u flags=0x%x invariants=[%lld,%lld,%lld,%lld] "
-               "tag=0x%016llx OK\n",
-               rec.kind, rec.preset_id, rec.status_flags, (long long)rec.invariants[0],
-               (long long)rec.invariants[1], (long long)rec.invariants[2],
-               (long long)rec.invariants[3], (unsigned long long)rec.tag);
         return 0;
     }
 

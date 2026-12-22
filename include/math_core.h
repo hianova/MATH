@@ -7,8 +7,6 @@
 #include <stdint.h>
 
 #include "flow.h"
-#include "math_schema_abi.h"
-#include "math_wire.h"
 #include "searu.h"
 
 #ifdef __cplusplus
@@ -250,13 +248,6 @@ int math_compare_perm_det(const int64_t *mat, uint32_t n, math_perm_det_res_t *o
 uint64_t math_tensor_price_cut_lb(uint64_t bits, uint64_t min_dist);
 
 uint64_t math_fnv1a_u64(const void *data, size_t len);
-void math_arena_record_lattice(MathArenaMap *map, uint32_t slot_idx, const math_lattice_res_t *r);
-void math_arena_record_homology(MathArenaMap *map, uint32_t slot_idx, const math_homology_res_t *r);
-void math_arena_record_surgery(MathArenaMap *map, uint32_t slot_idx, const math_surgery_res_t *r,
-                               uint64_t mdl_inv_bits, uint64_t mdl_tri_bits);
-void math_arena_record_atlas(MathArenaMap *map, uint32_t slot_idx, const math_knot_res_t *kr,
-                             const math_lie_res_t *lr, const math_perm_det_res_t *pr,
-                             uint32_t quadrant);
 
 int math_collatz_steps(uint64_t n, uint32_t max_steps, math_collatz_res_t *out);
 uint32_t math_is_prime_u64(uint64_t n);
@@ -264,8 +255,6 @@ int math_goldbach_split(uint64_t even_n, math_goldbach_res_t *out);
 uint32_t math_count_twin_primes(uint64_t limit);
 int math_classify_frontier(uint32_t problem_id, math_frontier_res_t *out);
 
-int math_wire_encode_rec(const math_wire_rec_t *rec, uint8_t *out, size_t out_cap, size_t *out_len);
-int math_wire_decode_rec(const uint8_t *in, size_t in_len, math_wire_rec_t *out);
 int math_walsh_n4(uint16_t tt, int32_t out_w[16], int32_t *max_abs_out, uint32_t *parseval_out);
 int math_quadform_congruence_check(uint32_t n, const int64_t *q, const int64_t *u, const int64_t *v,
                                    int64_t *lhs_out, int64_t *rhs_out);

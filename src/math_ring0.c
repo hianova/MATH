@@ -2,7 +2,6 @@
 #include "math_gram_walsh_ring0.h"
 #include "math_snf_ring0.h"
 #include "math_core.h"
-#include "math_wire.h"
 
 /* ============================================================================
  * Ring-0 Freestanding Pure-GPR Helpers (Zero Libc, Zero Div/Mod Instructions)
@@ -705,7 +704,7 @@ int math_preset_complex(uint32_t preset_id, math_complex_t *cx_out) {
 }
 
 /* ============================================================================
- * 6. Schema-Verified Arena Serialization (0 memcpy)
+ * 6. Deterministic FNV-1a64 Digest
  * ============================================================================ */
 
 uint64_t math_fnv1a_u64(const void *data, size_t len) {
@@ -716,66 +715,6 @@ uint64_t math_fnv1a_u64(const void *data, size_t len) {
         h *= UINT64_C(1099511628211);
     }
     return h;
-}
-
-void math_arena_record_lattice(MathArenaMap *map, uint32_t slot_idx, const math_lattice_res_t *r) {
-    if (map == NULL || r == NULL || slot_idx >= MATH_COUNT_LATTICE_META) {
-        return;
-    }
-    map->lattice_meta[slot_idx].rank = r->n;
-    map->lattice_meta[slot_idx].b_plus = r->b_plus;
-    map->lattice_meta[slot_idx].b_minus = r->b_minus;
-    map->lattice_meta[slot_idx].is_even = r->is_even;
-    map->lattice_meta[slot_idx].is_unimodular = r->is_unimodular;
-    map->lattice_meta[slot_idx].obstruction_flags = r->obstruction_flags;
-    map->lattice_meta[slot_idx].det = r->det;
-    map->lattice_meta[slot_idx].signature = r->signature;
-    map->lattice_meta[slot_idx].e8_copies = r->e8_copies;
-    map->lattice_meta[slot_idx].h_copies = r->h_copies;
-    map->lattice_meta[slot_idx].pad0 = UINT64_C(0);
-    map->lattice_meta[slot_idx].pad1 = UINT64_C(0);
-}
-
-void math_arena_record_homology(MathArenaMap *map, uint32_t slot_idx,
-                                const math_homology_res_t *r) {
-    if (map == NULL || r == NULL || slot_idx >= MATH_COUNT_HOMOLOGY_META) {
-        return;
-    }
-    map->homology_meta[slot_idx].max_dim = r->max_dim;
-    map->homology_meta[slot_idx].euler_f = r->euler_f;
-    map->homology_meta[slot_idx].euler_b = r->euler_b;
-    map->homology_meta[slot_idx].euler_ok = r->euler_poincare_ok;
-    map->homology_meta[slot_idx].chain_sq_ok = r->chain_sq_ok;
-    map->homology_meta[slot_idx].torsion_count = r->torsion_count;
-    map->homology_meta[slot_idx].betti0 = r->betti[0];
-    map->homology_meta[slot_idx].betti1 = r->betti[1];
-    map->homology_meta[slot_idx].betti2 = r->betti[2];
-    map->homology_meta[slot_idx].betti3 = r->betti[3];
-    map->homology_meta[slot_idx].betti4 = r->betti[4];
-    map->homology_meta[slot_idx].h1_torsion_0 =
-        (r->torsion_count >= 1U) ? (uint32_t)r->torsion_order[0] : 0U;
-    map->homology_meta[slot_idx].h1_torsion_1 =
-        (r->torsion_count >= 2U) ? (uint32_t)r->torsion_order[1] : 0U;
-    map->homology_meta[slot_idx].h2_torsion_0 = 0U;
-    map->homology_meta[slot_idx].pad0 = UINT64_C(0);
-}
-
-void math_arena_record_surgery(MathArenaMap *map, uint32_t slot_idx, const math_surgery_res_t *r,
-                               uint64_t mdl_inv_bits, uint64_t mdl_tri_bits) {
-    if (map == NULL || r == NULL || slot_idx >= MATH_COUNT_SURGERY_META) {
-        return;
-    }
-    map->surgery_meta[slot_idx].dim = r->dim;
-    map->surgery_meta[slot_idx].pi1_trivial = r->pi1_trivial;
-    map->surgery_meta[slot_idx].l_group_kind = r->l_group_kind;
-    map->surgery_meta[slot_idx].exotic_spheres = r->exotic_spheres;
-    map->surgery_meta[slot_idx].decidable_class = r->decidable_class;
-    map->surgery_meta[slot_idx].reserved_pad = 0U;
-    map->surgery_meta[slot_idx].mdl_inv_bits = mdl_inv_bits;
-    map->surgery_meta[slot_idx].mdl_tri_bits = mdl_tri_bits;
-    map->surgery_meta[slot_idx].pad0 = UINT64_C(0);
-    map->surgery_meta[slot_idx].pad1 = UINT64_C(0);
-    map->surgery_meta[slot_idx].pad2 = UINT64_C(0);
 }
 
 /* ============================================================================
@@ -1063,27 +1002,6 @@ uint64_t math_tensor_price_cut_lb(uint64_t bits, uint64_t min_dist) {
     return bits * min_dist;
 }
 
-void math_arena_record_atlas(MathArenaMap *map, uint32_t slot_idx, const math_knot_res_t *kr,
-                             const math_lie_res_t *lr, const math_perm_det_res_t *pr,
-                             uint32_t quadrant) {
-    if (map == NULL || kr == NULL || lr == NULL || pr == NULL ||
-        slot_idx >= MATH_COUNT_ATLAS_META) {
-        return;
-    }
-    map->atlas_meta[slot_idx].knot_det = kr->knot_det_signed;
-    map->atlas_meta[slot_idx].perm_val = pr->perm_val;
-    map->atlas_meta[slot_idx].det_val = pr->det_val;
-    map->atlas_meta[slot_idx].knot_sig = kr->signature;
-    map->atlas_meta[slot_idx].knot_chiral = kr->is_chiral_witness;
-    map->atlas_meta[slot_idx].lie_dim = lr->lie_dim;
-    map->atlas_meta[slot_idx].lie_roots = lr->root_count;
-    map->atlas_meta[slot_idx].lie_cartan_det = (uint32_t)lr->cartan_det;
-    map->atlas_meta[slot_idx].strassen_gap = 1U;
-    map->atlas_meta[slot_idx].quadrant = quadrant;
-    map->atlas_meta[slot_idx].pad0 = 0U;
-    map->atlas_meta[slot_idx].pad1 = UINT64_C(0);
-}
-
 /* ============================================================================
  * Pure-Math Frontier Atlas Ring-0 Kernels (Collatz, Goldbach, Twin Primes)
  * ============================================================================ */
@@ -1190,19 +1108,8 @@ int math_classify_frontier(uint32_t problem_id, math_frontier_res_t *out) {
 }
 
 /* ============================================================================
- * 9. Canonical Packed Binary Wire Codec ("MTH2"), Walsh-Hadamard & Gram Congruence
+ * 9. Walsh-Hadamard & Gram Congruence
  * ============================================================================ */
-
-int math_wire_encode_rec(const math_wire_rec_t *rec, uint8_t *out, size_t out_cap,
-                         size_t *out_len) {
-    return flow_wire_rec4_encode(MATH_WIRE_MAGIC, MATH_WIRE_VERSION, rec, out, out_cap, out_len)
-               ? 0
-               : -1;
-}
-
-int math_wire_decode_rec(const uint8_t *in, size_t in_len, math_wire_rec_t *out) {
-    return flow_wire_rec4_decode(MATH_WIRE_MAGIC, MATH_WIRE_VERSION, in, in_len, out) ? 0 : -1;
-}
 
 int math_walsh_n4(uint16_t tt, int32_t out_w[16], int32_t *max_abs_out, uint32_t *parseval_out) {
     uint64_t pars64 = UINT64_C(0);
