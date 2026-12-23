@@ -29,13 +29,15 @@ HOST_LIB := build/libmath_host.a
 HOST_TEST_BIN := build/test_math_host
 RING0_HDR_TEST_BIN := build/test_ring0_headers
 MATH_BIN := build/math
+SEARU_LIB ?= $(FLOW_DIR)/build/libsearu.a
+DUAL_CEGAR_BIN := build/dual_sat_unsat_cegar
 
 C_SOURCES := src/math_ring0.c src/math_cli.c src/math_hensel_ring0.c
 C_HEADERS := include/math_core.h include/math_gram_walsh_ring0.h include/math_snf_ring0.h include/math_hensel_ring0.h src/math_cert.h
 HOST_HEADERS := include/math_cegar_host.h include/math_cegar_io.h
 HOST_SOURCES := src/math_cegar_host.c src/math_cegar_io.c
 
-.PHONY: all fmt metal-search verify verify-all test gate1 gate2 gate3 gate4 gate7 host-audit host-test audit clean
+.PHONY: all fmt metal-search dual-cegar verify verify-all test gate1 gate2 gate3 gate4 gate7 host-audit host-test audit clean
 
 all: $(RING0_OBJ) $(HENSEL_RING0_OBJ) $(CEGAR_RING0_OBJ) $(MATH_BIN) $(HOST_LIB)
 
@@ -73,6 +75,12 @@ $(RING0_HDR_TEST_BIN): tests/test_ring0_headers.c $(CEGAR_RING0_OBJ) include/mat
 	@mkdir -p build
 	$(CC) $(C17_RING0_FLAGS) -c tests/test_ring0_headers.c -o build/test_headers_host.o
 	$(CC) -std=c17 -Wall -Wextra -Werror $(INC_COMMON) tests/test_ring0_headers.c $(CEGAR_RING0_OBJ) -o $@
+
+$(DUAL_CEGAR_BIN): tools/dual_sat_unsat_cegar.c $(CEGAR_RING0_OBJ) $(SEARU_LIB) include/math_cegar_ring0.h $(FLOW_DIR)/core/flow.h $(FLOW_DIR)/core/searu.h
+	@mkdir -p build
+	$(CC) $(C17_HOST_FLAGS) -DSEARU_EXPORT_RING0=1 -DSEARU_EXPORT_SOLVERS=1 tools/dual_sat_unsat_cegar.c $(CEGAR_RING0_OBJ) $(SEARU_LIB) -o $@
+
+dual-cegar: $(DUAL_CEGAR_BIN)
 
 ifeq ($(UNAME_S),Darwin)
 METAL_SEARCH_BIN := build/math_metal_search
