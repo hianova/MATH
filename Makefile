@@ -10,6 +10,7 @@ CXX ?= clang++
 AR ?= ar
 CLANG_TIDY ?= $(shell command -v clang-tidy || echo /opt/homebrew/opt/llvm/bin/clang-tidy)
 CLANG_FORMAT ?= $(shell command -v clang-format || echo /opt/homebrew/opt/llvm/bin/clang-format)
+LEAN ?= $(shell command -v lean || echo $(HOME)/.elan/bin/lean)
 AUDITOR ?= $(shell command -v auditor || echo $(HOME)/.local/bin/auditor)
 
 UNAME_S := $(shell uname -s)
@@ -28,6 +29,8 @@ CEGAR_RING0_OBJ := build/math_cegar_ring0.o
 HOST_LIB := build/libmath_host.a
 HOST_TEST_BIN := build/test_math_host
 RING0_HDR_TEST_BIN := build/test_ring0_headers
+SOTA_FMM_TEST_BIN := build/test_sota_fmm_cert
+SOTA_FMM_CERT_LEAN := build/SotaFmmCert.lean
 MATH_BIN := build/math
 SEARU_LIB ?= $(FLOW_DIR)/build/libsearu.a
 DUAL_CEGAR_BIN := build/dual_sat_unsat_cegar
@@ -37,7 +40,7 @@ C_HEADERS := include/math_core.h include/math_gram_walsh_ring0.h include/math_sn
 HOST_HEADERS := include/math_cegar_host.h include/math_cegar_io.h
 HOST_SOURCES := src/math_cegar_host.c src/math_cegar_io.c
 
-.PHONY: all fmt metal-search dual-cegar verify verify-all test gate1 gate2 gate3 gate4 gate7 host-audit host-test audit clean
+.PHONY: all fmt metal-search dual-cegar verify verify-all test gate1 gate2 gate3 gate4 gate7 host-audit host-test sota-fmm-test lean-limit-cycle audit clean
 
 all: $(RING0_OBJ) $(HENSEL_RING0_OBJ) $(CEGAR_RING0_OBJ) $(MATH_BIN) $(HOST_LIB)
 
@@ -76,6 +79,22 @@ $(RING0_HDR_TEST_BIN): tests/test_ring0_headers.c $(CEGAR_RING0_OBJ) include/mat
 	$(CC) $(C17_RING0_FLAGS) -c tests/test_ring0_headers.c -o build/test_headers_host.o
 	$(CC) -std=c17 -Wall -Wextra -Werror $(INC_COMMON) tests/test_ring0_headers.c $(CEGAR_RING0_OBJ) -o $@
 
+$(SOTA_FMM_TEST_BIN): tests/test_sota_fmm_cert.c
+	@mkdir -p build
+	$(CC) $(C17_HOST_FLAGS) tests/test_sota_fmm_cert.c -o $@
+
+sota-fmm-test: $(SOTA_FMM_TEST_BIN)
+	@echo "[SOTA-FMM] Verifying exact Z tensor schemes & emitting standalone pure-Init Lean 4 certificate..."
+	./$(SOTA_FMM_TEST_BIN) --emit-lean $(SOTA_FMM_CERT_LEAN)
+	$(LEAN) -DwarningAsError=true $(SOTA_FMM_CERT_LEAN)
+	$(AUDITOR) bug --check-nsw --strict tests/test_sota_fmm_cert.c
+	@echo "[SOTA-FMM] PASS (zero .olean, NSW-0 clean)"
+
+lean-limit-cycle:
+	@echo "[Lean] Checking pure-Init Math/GaussLimitCycle.lean (zero .olean)..."
+	$(LEAN) -DwarningAsError=true Math/GaussLimitCycle.lean
+	@echo "[Lean] PASS (Math/GaussLimitCycle.lean)"
+
 $(DUAL_CEGAR_BIN): tools/dual_sat_unsat_cegar.c $(CEGAR_RING0_OBJ) $(SEARU_LIB) include/math_cegar_ring0.h $(FLOW_DIR)/core/flow.h $(FLOW_DIR)/core/searu.h
 	@mkdir -p build
 	$(CC) $(C17_HOST_FLAGS) -DSEARU_EXPORT_RING0=1 -DSEARU_EXPORT_SOLVERS=1 tools/dual_sat_unsat_cegar.c $(CEGAR_RING0_OBJ) $(SEARU_LIB) -o $@
@@ -95,11 +114,11 @@ metal-search:
 endif
 
 fmt:
-	$(CLANG_FORMAT) -i $(C_HEADERS) $(C_SOURCES) $(HOST_HEADERS) $(HOST_SOURCES) $(wildcard tests/test_math_host.c)
+	$(CLANG_FORMAT) -i $(C_HEADERS) $(C_SOURCES) $(HOST_HEADERS) $(HOST_SOURCES) $(wildcard tests/test_math_host.c) tests/test_sota_fmm_cert.c
 
 gate1:
 	@echo "[Gate 1] clang-format & clang-tidy static analysis"
-	$(CLANG_FORMAT) --dry-run --Werror $(C_HEADERS) $(C_SOURCES) $(HOST_HEADERS) $(HOST_SOURCES) $(wildcard tests/test_math_host.c)
+	$(CLANG_FORMAT) --dry-run --Werror $(C_HEADERS) $(C_SOURCES) $(HOST_HEADERS) $(HOST_SOURCES) $(wildcard tests/test_math_host.c) tests/test_sota_fmm_cert.c
 	$(CLANG_TIDY) --warnings-as-errors='*' \
 		--checks='-*,clang-analyzer-*,bugprone-*,-bugprone-easily-swappable-parameters,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling' \
 		$(C_SOURCES) -- $(C17_HOST_FLAGS)
@@ -206,7 +225,7 @@ host-test: host-audit $(HOST_TEST_BIN)
 	./$(HOST_TEST_BIN)
 	@echo "[Host Test] PASS"
 
-test: $(MATH_BIN) gate2 gate3 gate4 $(RING0_HDR_TEST_BIN) host-test
+test: $(MATH_BIN) gate2 gate3 gate4 $(RING0_HDR_TEST_BIN) host-test sota-fmm-test lean-limit-cycle
 	./$(RING0_HDR_TEST_BIN)
 
 audit:
