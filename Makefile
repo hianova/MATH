@@ -31,6 +31,8 @@ HOST_TEST_BIN := build/test_math_host
 RING0_HDR_TEST_BIN := build/test_ring0_headers
 SOTA_FMM_TEST_BIN := build/test_sota_fmm_cert
 SOTA_FMM_CERT_LEAN := build/SotaFmmCert.lean
+SOS_TEST_BIN := build/test_math_sos_cert
+SOS_CERT_LEAN := build/SosGeneratedCert.lean
 MATH_BIN := build/math
 SEARU_LIB ?= $(FLOW_DIR)/build/libsearu.a
 DUAL_CEGAR_BIN := build/dual_sat_unsat_cegar
@@ -40,9 +42,9 @@ C_HEADERS := include/math_core.h include/math_gram_walsh_ring0.h include/math_sn
 HOST_HEADERS := include/math_cegar_host.h include/math_cegar_io.h
 HOST_SOURCES := src/math_cegar_host.c src/math_cegar_io.c
 
-.PHONY: all fmt metal-search dual-cegar verify verify-all test gate1 gate2 gate3 gate4 gate7 host-audit host-test sota-fmm-test lean-limit-cycle audit clean
+.PHONY: all fmt metal-search dual-cegar verify verify-all test gate1 gate2 gate3 gate4 gate7 host-audit host-test sota-fmm-test sos-cert-test lean-limit-cycle lean-sos audit clean
 
-all: $(RING0_OBJ) $(HENSEL_RING0_OBJ) $(CEGAR_RING0_OBJ) $(MATH_BIN) $(HOST_LIB)
+all: $(RING0_OBJ) $(HENSEL_RING0_OBJ) $(CEGAR_RING0_OBJ) $(MATH_BIN) $(HOST_LIB) $(SOS_TEST_BIN)
 
 $(INFO_LIB):
 	$(MAKE) -C $(INFO_ROOT) build/libinfo.a
@@ -90,10 +92,26 @@ sota-fmm-test: $(SOTA_FMM_TEST_BIN)
 	$(AUDITOR) bug --check-nsw --strict tests/test_sota_fmm_cert.c
 	@echo "[SOTA-FMM] PASS (zero .olean, NSW-0 clean)"
 
+$(SOS_TEST_BIN): tests/test_math_sos_cert.c include/math_sos_ring0.h
+	@mkdir -p build
+	$(CC) $(C17_HOST_FLAGS) tests/test_math_sos_cert.c -o $@
+
+sos-cert-test: $(SOS_TEST_BIN)
+	@echo "[MATH-SOS] Verifying Ring-0 Cholesky-SDD Gram verifier & emitting standalone pure-Init Lean 4 certificate..."
+	./$(SOS_TEST_BIN) --emit-lean $(SOS_CERT_LEAN)
+	$(LEAN) -DwarningAsError=true $(SOS_CERT_LEAN)
+	$(AUDITOR) bug --check-nsw --strict -Iinclude tests/test_math_sos_cert.c
+	@echo "[MATH-SOS] PASS (zero .olean, NSW-0 clean)"
+
 lean-limit-cycle:
 	@echo "[Lean] Checking pure-Init Math/GaussLimitCycle.lean (zero .olean)..."
 	$(LEAN) -DwarningAsError=true Math/GaussLimitCycle.lean
 	@echo "[Lean] PASS (Math/GaussLimitCycle.lean)"
+
+lean-sos:
+	@echo "[Lean] Checking pure-Init Math/SosPositivstellensatz.lean (zero .olean)..."
+	$(LEAN) -DwarningAsError=true Math/SosPositivstellensatz.lean
+	@echo "[Lean] PASS (Math/SosPositivstellensatz.lean)"
 
 $(DUAL_CEGAR_BIN): tools/dual_sat_unsat_cegar.c $(CEGAR_RING0_OBJ) $(SEARU_LIB) include/math_cegar_ring0.h $(FLOW_DIR)/core/flow.h $(FLOW_DIR)/core/searu.h
 	@mkdir -p build
@@ -114,11 +132,11 @@ metal-search:
 endif
 
 fmt:
-	$(CLANG_FORMAT) -i $(C_HEADERS) $(C_SOURCES) $(HOST_HEADERS) $(HOST_SOURCES) $(wildcard tests/test_math_host.c) tests/test_sota_fmm_cert.c
+	$(CLANG_FORMAT) -i $(C_HEADERS) $(C_SOURCES) $(HOST_HEADERS) $(HOST_SOURCES) include/math_sos_ring0.h $(wildcard tests/test_math_host.c) tests/test_sota_fmm_cert.c tests/test_math_sos_cert.c
 
 gate1:
 	@echo "[Gate 1] clang-format & clang-tidy static analysis"
-	$(CLANG_FORMAT) --dry-run --Werror $(C_HEADERS) $(C_SOURCES) $(HOST_HEADERS) $(HOST_SOURCES) $(wildcard tests/test_math_host.c) tests/test_sota_fmm_cert.c
+	$(CLANG_FORMAT) --dry-run --Werror $(C_HEADERS) $(C_SOURCES) $(HOST_HEADERS) $(HOST_SOURCES) include/math_sos_ring0.h $(wildcard tests/test_math_host.c) tests/test_sota_fmm_cert.c tests/test_math_sos_cert.c
 	$(CLANG_TIDY) --warnings-as-errors='*' \
 		--checks='-*,clang-analyzer-*,bugprone-*,-bugprone-easily-swappable-parameters,-clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling' \
 		$(C_SOURCES) -- $(C17_HOST_FLAGS)
@@ -139,7 +157,7 @@ gate2: $(RING0_OBJ) $(HENSEL_RING0_OBJ) $(CEGAR_RING0_OBJ)
 	$(AUDITOR) bug --check-nsw --strict -Iinclude -I$(FLOW_DIR)/core -I$(FLOW_DIR)/sdk src/math_ring0.c
 	$(AUDITOR) bug --check-nsw --strict -Iinclude -I$(FLOW_DIR)/core -I$(FLOW_DIR)/sdk src/math_hensel_ring0.c
 	$(AUDITOR) bug --check-nsw --strict -Iinclude -I$(FLOW_DIR)/core -I$(FLOW_DIR)/sdk src/math_cegar_ring0.c
-	@for hdr in math_core.h math_hensel_ring0.h math_cegar_ring0.h math_polytope_ring0.h math_field_ring0.h math_solver_ring0.h; do \
+	@for hdr in math_core.h math_hensel_ring0.h math_cegar_ring0.h math_polytope_ring0.h math_field_ring0.h math_solver_ring0.h math_sos_ring0.h; do \
 		echo "#include \"$$hdr\"" | $(CXX) -std=c++20 -x c++ -fsyntax-only -Wall -Wextra -Werror $(INC_COMMON) - || exit 1; \
 	done
 	@echo "[Gate 2] PASS (0 undefined symbols, auditor asm --ring0-gate & NSW-0 clean, C++20 clean)"
@@ -225,7 +243,7 @@ host-test: host-audit $(HOST_TEST_BIN)
 	./$(HOST_TEST_BIN)
 	@echo "[Host Test] PASS"
 
-test: $(MATH_BIN) gate2 gate3 gate4 $(RING0_HDR_TEST_BIN) host-test sota-fmm-test lean-limit-cycle
+test: $(MATH_BIN) gate2 gate3 gate4 $(RING0_HDR_TEST_BIN) host-test sota-fmm-test sos-cert-test lean-limit-cycle lean-sos
 	./$(RING0_HDR_TEST_BIN)
 
 audit:
