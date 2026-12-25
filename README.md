@@ -36,7 +36,7 @@ Built on [`FLOW`](../FLOW) (`FLOW/core` + `FLOW/sdk` Ring-0 substrates) and [`IN
   - Freestanding Ring-0 16-bit odd modular inverse & 2-adic affine probe/synthesis (consumed directly by downstream WASM builds).
 - **Bitmask CEGAR & Shared Ring-0 Substrates (`src/math_cegar_ring0.c`, `include/math_cegar_ring0.h`, `include/math_polytope_ring0.h`, `include/math_field_ring0.h`, `include/math_solver_ring0.h`)**:
   - Pure-GPR bitmask CEGAR (`auditor asm --ring0-gate --strict`, `auditor bug --check-nsw --strict`) plus shared 2D active-set QP, convex hull / ETG geometry, field helpers, and 128-bit solver primitives.
-  - Shared Python boundary helper `tools/cegar_boundary_probe.py` is preserved for sibling repos (`Crystal`, `CHEM`, `ELE`).
+  - Shared Python boundary helper `tools/cegar_boundary_probe.py` is preserved for downstream sibling repos.
 - **Host Library (`build/libmath_host.a`: `src/math_cegar_host.c`, `src/math_cegar_io.c`)**:
   - Observation-table CEGAR compiler, noisy quarantine, Ring-0/eBPF C code emission, and pure-C17 acceptance suite (`tests/test_math_host.c`).
 
