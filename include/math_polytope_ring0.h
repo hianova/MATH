@@ -5,7 +5,7 @@
 /* ============================================================================
  * MATH_POLYTOPE_RING0 — Shared Layer-0.5 Pure-GPR Q16.16 Polytope & 2D-QP Math
  * ============================================================================
- * Header-only freestanding Ring-0 C17 / C++20 substrate shared by MKT & ROBO:
+ * Header-only freestanding Ring-0 C17 / C++20 substrate for optimization & control:
  *   1. Saturating Q16.16 / int64 arithmetic & dot product (0 FPU, 0 div, NSW-0)
  *   2. 1D Interval-box intersection, width & N-D box clamping
  *   3. Exact 2D Active-Set KKT Cramer QP solver (0/1/2-active constraints)

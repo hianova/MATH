@@ -5,8 +5,8 @@
 /* ============================================================================
  * MATH_SOLVER_RING0 — Shared Ring-0 Fixed-Point, 128-bit & FLWA Substrate
  * ============================================================================
- * Layer-0.5 header-only C17 / C++20 Ring-0 primitives shared across the
- * BlueOcean5 verification solvers (GRID, ROUTE, SEA, ORBIT, PHARMA):
+ * Layer-0.5 header-only C17 / C++20 Ring-0 primitives for domain-free
+ * verification solvers:
  *   - Pure-GPR freestanding: zero heap, zero libc, zero FPU/SIMD, zero udiv/sdiv
  *   - Zero jump tables, zero undefined behavior (NSW-0 clean)
  *   - Deterministic, exact bit-for-bit integer & fixed-point semantics
@@ -301,7 +301,7 @@ MATH_R0_INL uint64_t math_r0_isqrt_u128(math_r0_u128 x, bool round_nearest) {
 }
 
 /* --------------------------------------------------------------------------
- * 5. Fixed-Point 3D Vector Primitives (SEA, ORBIT)
+ * 5. Fixed-Point 3D Vector Primitives
  * -------------------------------------------------------------------------- */
 
 MATH_R0_INL void math_r0_vec3_diff_sat_i64(const int64_t a[3], const int64_t b[3], int64_t out[3]) {
